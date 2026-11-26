@@ -4,22 +4,40 @@ description: >-
   Apply mandatory ZERPAI ERP, POS and shared backend development governance whenever working on these repositories, including investigation, planning, UI edits, bug fixes, features, tests, database or configuration changes, Git operations, merges and releases. Discover local policies, preserve developer work, verify changes and report actual results. Do not apply ZERPAI-specific rules to unrelated projects.
 metadata:
   author: ZABNIX
-  version: "0.1.0"
-  governance-baseline: "1.0.2"
+  version: "0.1.2"
+  governance-baseline: "1.0.3"
 ---
 
 # ZERPAI governance
 
-This skill is an agent entry point, not a replacement for repository policy, Git hooks or release gates. The authoritative policy is the ERP repository's `PRE_MERGE_TEST_AND_DEPLOY_GATE.md`. Apply the approved governance revision installed in the working repositories; do not silently fetch, upgrade or mix policy versions. Respect the pilot rollout boundary and the user's authorization.
+This skill is an advisory agent entry point, not a replacement for repository policy, Git hooks or release gates. The authoritative policy is the ERP repository's `PRE_MERGE_TEST_AND_DEPLOY_GATE.md`. Apply the approved governance revision installed in the working repositories (`GOVERNANCE_VERSION` `1.0.x`); do not silently fetch, upgrade or mix policy versions. Respect the pilot rollout boundary and the user's authorization.
 
 ## Start automatically on relevant tasks
 
 Before editing or executing any write operation:
 
 1. Discover the Git root, remote identities, branch, HEAD, staged/unstaged/untracked work and applicable submodule state. Verify that this is an authorized ZERPAI workspace. For unrelated projects, stop applying this skill.
-2. Read the local `ZERPAI_AGENT_BRANCH_POLICY.md`, `GOVERNANCE_VERSION`, `GOVERNANCE_ONBOARDING.md`, and `PRE_MERGE_TEST_AND_DEPLOY_GATE.md`, as applicable. For POS, resolve the approved local ERP companion via `ZERPAI_ERP_DIR`, configured path or verified sibling; read its shared policy. Read `AI_AGENT_MANDATORY_READS.md` when present and follow its applicable mandatory references, architecture, schema, reusables and canonical logs. Resolve repository-relative paths, not personal absolute paths. Do not invent missing documents or claim to have read them. If a required policy or compatible companion is missing, report the blocker before affected work; do not silently substitute an older policy.
+2. Read the local `ZERPAI_AGENT_BRANCH_POLICY.md`, `GOVERNANCE_VERSION`, `GOVERNANCE_ONBOARDING.md`, and `PRE_MERGE_TEST_AND_DEPLOY_GATE.md`, as applicable. For POS, resolve the approved local ERP companion via `ZERPAI_ERP_DIR`, configured path or verified sibling; read its shared policy. Read `AI_AGENT_MANDATORY_READS.md` when present and follow its applicable mandatory references, architecture, schema, reusables and the applicable canonical developer log (discover dynamically as `log-<developer>.md` / repo-relative canonical log, never hardcoded personal paths). Resolve repository-relative paths, not personal absolute paths. Do not invent missing documents or claim to have read them. If a required file is absent from the workspace root, follow the missing-file import provisions below before declaring a blocker; do not silently substitute an older policy.
 3. Check applicable governance versions and actual hook activation. If setup is necessary, use the reviewed repository `scripts/setup-governance.ps1` with authorization; do not overwrite custom hooks or modify local configuration silently. A missing or inactive hook is not a successful enforcement check.
 4. Determine the authorized task and writable branch from the local policy and explicit user scope. DEC-091 and repository security rules remain authoritative; never infer authority from Git author, branch name or skill installation. Read-only analysis does not authorize edits, pushes, deployment or live mutations.
+
+## When governance files are missing (import provisions)
+
+A required governance file may be absent from the workspace root (fresh clone, POS-only checkout, partial workspace, or a branch that does not carry the governance files). Do not stop at the first missing file and do not invent its contents. Resolve it using the first applicable option below, in this order:
+
+- **Option A — Companion repository (POS first):** if an approved local companion checkout (for POS, the ERP companion resolved via `ZERPAI_ERP_DIR`, configured path or verified sibling) contains the file, read it from there. Reading from the companion does not authorize writing to the companion.
+- **Option B — This repository's governance branch:** fetch the file from the repository's own governance branch (`governance/main`, or the governance branch named by local configuration) on the repository's existing configured remote, using ordinary Git read operations (for example `git fetch` of that branch followed by `git show governance/main:<path>`). First verify the remote identity matches the authorized ZERPAI repository. Import the file as a reference copy only (see safeguards).
+- **Option C — Configured governance source:** use a governance directory configured for this developer or machine (`ZERPAI_GOVERNANCE_DIR` or the path named in local repository configuration), if one is set and the files are present there.
+- **Option D — Ask the developer:** if none of the above resolves the file, present the options explicitly: import from the governance branch, point to a local checkout that has the files, continue with read-only analysis only, or stop. Never guess a source, a remote, or a version.
+
+Import safeguards (all options):
+
+- Import only from approved sources: the repository's own configured remote, the approved companion, or a configured local governance directory. Never fetch governance files from an unrelated repository, a personal fork, or the public internet.
+- Verify the imported `GOVERNANCE_VERSION` is compatible with the workspace baseline (`1.0.x`); on a version mismatch or a mixed-version set, stop and report instead of mixing policy versions.
+- Never overwrite an existing local file. A file present in the workspace always wins over an imported copy.
+- Imported files are read-only reference copies: keep them outside the tracked working tree where practical (for example a clearly named local reference folder), and never stage, commit or push them into an application branch unless local policy explicitly requires the file at the root and the user authorizes adding it.
+- Record every import in the completion report: which files, which option and source were used, and the source branch and commit SHA the files came from.
+- If no approved source can provide a required file, that file remains a genuine blocker: report it before affected work, exactly as before.
 
 ## Execute the mandatory sequence
 
