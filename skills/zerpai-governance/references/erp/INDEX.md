@@ -1,0 +1,3 @@
+# ERP governance references (bundled, governance 1.0.3)
+
+Reference copies bundled with the zerpai-governance skill. Workspace copies always win. Scripts and hooks are flattened with a prefix; restore to the target path when importing. Targets: PRE_MERGE_TEST_AND_DEPLOY_GATE.md, ZERPAI_AGENT_BRANCH_POLICY.md, GOVERNANCE_ONBOARDING.md, AI_AGENT_MANDATORY_READS.md, GOVERNANCE_CHANGELOG.md and GOVERNANCE_VERSION go to the repo root; scripts-quality-gate.ps1 -> scripts/quality-gate.ps1; scripts-setup-governance.ps1 -> scripts/setup-governance.ps1; scripts-regression-registry.json -> scripts/regression-registry.json; scripts-validate-staged-scope.sh -> scripts/validate-staged-scope.sh; hooks-pre-commit -> .husky/pre-commit; hooks-pre-push -> .husky/pre-push.
