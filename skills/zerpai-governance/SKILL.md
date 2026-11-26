@@ -4,7 +4,7 @@ description: >-
   Apply mandatory ZERPAI ERP, POS and shared backend development governance whenever working on these repositories, including investigation, planning, UI edits, bug fixes, features, tests, database or configuration changes, Git operations, merges and releases. Discover local policies, preserve developer work, verify changes and report actual results. Do not apply ZERPAI-specific rules to unrelated projects.
 metadata:
   author: ZABNIX
-  version: "0.1.2"
+  version: "0.2.0"
   governance-baseline: "1.0.3"
 ---
 
@@ -26,9 +26,10 @@ Before editing or executing any write operation:
 A required governance file may be absent from the workspace root (fresh clone, POS-only checkout, partial workspace, or a branch that does not carry the governance files). Do not stop at the first missing file and do not invent its contents. Resolve it using the first applicable option below, in this order:
 
 - **Option A — Companion repository (POS first):** if an approved local companion checkout (for POS, the ERP companion resolved via `ZERPAI_ERP_DIR`, configured path or verified sibling) contains the file, read it from there. Reading from the companion does not authorize writing to the companion.
-- **Option B — This repository's governance branch:** fetch the file from the repository's own governance branch (`governance/main`, or the governance branch named by local configuration) on the repository's existing configured remote, using ordinary Git read operations (for example `git fetch` of that branch followed by `git show governance/main:<path>`). First verify the remote identity matches the authorized ZERPAI repository. Import the file as a reference copy only (see safeguards).
-- **Option C — Configured governance source:** use a governance directory configured for this developer or machine (`ZERPAI_GOVERNANCE_DIR` or the path named in local repository configuration), if one is set and the files are present there.
-- **Option D — Ask the developer:** if none of the above resolves the file, present the options explicitly: import from the governance branch, point to a local checkout that has the files, continue with read-only analysis only, or stop. Never guess a source, a remote, or a version.
+- **Option B — Bundled skill references:** this skill ships reference copies of the governance 1.0.3 files under `references/erp/` and `references/pos/` (see "Bundled governance references" below and the `INDEX.md` in each folder for the workspace target path of every file). Use the bundled copy when the workspace and companion lack the file. Verify the bundled `GOVERNANCE_VERSION` matches the workspace baseline before relying on it; bundled copies are reference inputs, not a policy upgrade.
+- **Option C — This repository's governance branch:** fetch the file from the repository's own governance branch (`governance/main`, or the governance branch named by local configuration) on the repository's existing configured remote, using ordinary Git read operations (for example `git fetch` of that branch followed by `git show governance/main:<path>`). First verify the remote identity matches the authorized ZERPAI repository. Import the file as a reference copy only (see safeguards).
+- **Option D — Configured governance source:** use a governance directory configured for this developer or machine (`ZERPAI_GOVERNANCE_DIR` or the path named in local repository configuration), if one is set and the files are present there.
+- **Option E — Ask the developer:** if none of the above resolves the file, present the options explicitly: import from the governance branch, point to a local checkout that has the files, continue with read-only analysis only, or stop. Never guess a source, a remote, or a version.
 
 Import safeguards (all options):
 
@@ -38,6 +39,20 @@ Import safeguards (all options):
 - Imported files are read-only reference copies: keep them outside the tracked working tree where practical (for example a clearly named local reference folder), and never stage, commit or push them into an application branch unless local policy explicitly requires the file at the root and the user authorizes adding it.
 - Record every import in the completion report: which files, which option and source were used, and the source branch and commit SHA the files came from.
 - If no approved source can provide a required file, that file remains a genuine blocker: report it before affected work, exactly as before.
+
+## Bundled governance references
+
+This skill package bundles reference copies of the approved governance 1.0.3 files so a workspace that lacks them is never a dead end:
+
+- `references/erp/` — ERP gate (`PRE_MERGE_TEST_AND_DEPLOY_GATE.md`), branch policy, onboarding, mandatory reads, changelog, `GOVERNANCE_VERSION`, plus the ERP quality gate, setup script, regression registry, staged-scope validator and Husky hooks (flattened as `scripts-*` / `hooks-*`; each folder's `INDEX.md` maps every bundled file to its workspace target path).
+- `references/pos/` — POS agent prompt, branch policy, Git workflow, daily merge plan, changelog, `GOVERNANCE_VERSION`, plus the POS quality gate, setup script and Husky hooks (same mapping convention).
+
+Rules for bundled files:
+
+- A file present in the workspace (or the approved companion) always wins over the bundled copy. Bundled copies never override local policy and never authorize anything by themselves.
+- Bundled scripts and hooks are reference copies for the import provisions: when a workspace lacks `scripts/quality-gate.ps1`, `scripts/setup-governance.ps1` or the hooks, they may be imported under the import safeguards above (target paths per `INDEX.md`), and setup still requires authorization (step 3). Never execute a bundled script directly from the skill folder as a substitute for the workspace's own gate when the workspace has one.
+- Deployment scripts, CI workflows and application code are deliberately NOT bundled: this skill is never a deployment path, and deployments remain governed by the gate and explicit authorization only.
+- If a bundled `GOVERNANCE_VERSION` differs from the workspace baseline, treat the bundle as stale: prefer Options A, C or D, and report the mismatch.
 
 ## Execute the mandatory sequence
 
