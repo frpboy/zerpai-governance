@@ -1,0 +1,35 @@
+# ZERPAI Governance Agent Skill — pilot candidate
+
+Owner: ZABNIX. Skill version 0.1.0; governance baseline 1.0.2. The skill is a portable entry point into the existing governance policy, not a replacement gate. Do not distribute beyond the pilot until approved.
+
+## Local installation (pilot)
+
+Extract this package and inspect the skill. From the extracted directory:
+
+```sh
+npx skills add ./skills/zerpai-governance --skill zerpai-governance -g
+```
+
+Select the coding agents you use. Restart/reload the agent if needed. Global installation makes the skill available across projects; its description limits application to ZERPAI. Project installation is also possible by omitting `-g`. The installer is a third-party npm CLI; review it and use your team's approved version.
+
+## Proposed private publication
+
+Publish `skills/zerpai-governance/SKILL.md` to the existing private `ZABNIX/zerpai-new` `governance/main` branch using the existing governance workflow, after reviewing the exact diff and passing the applicable gate. Do not copy ERP source into a public skill repository. No new branch or application merge is needed. Preserve the current governance version; the skill has its own version metadata. If the gate does not classify the new skill path correctly, review the scope rather than overriding it. Inspect deployment triggers before pushing. After publication, the proposed installation command is:
+
+```sh
+npx skills add https://github.com/ZABNIX/zerpai-new/tree/governance/main/skills/zerpai-governance --skill zerpai-governance -g
+```
+
+Requires existing GitHub access to the private repository. Validate discovery using `--list` first. Installation from the remote is not available until the file has been published. Do not merge governance into application branches automatically. This skill does not install Git hooks; use the repository's existing reviewed setup script once per clone when authorized.
+
+## Acceptance checks (perform on each agent used by the team)
+
+- Install and confirm that `zerpai-governance` is listed in the agent's skill discovery UI or command.
+- Start a new ERP coding session and request a harmless read-only analysis without naming the skill. Verify it activates and discovers the approved local policy before edits.
+- Repeat for POS with a compatible local ERP companion. Repeat without a companion and verify it reports the actual missing prerequisite.
+- Try an unrelated project; verify ZERPAI-specific rules are not applied.
+- In an isolated fixture, verify failing applicable checks are reported as blocked; no unauthorized Git writes or deployments.
+- Test explicit invocation if automatic discovery fails. Host-specific always-on project instructions may still be required. A skill is not a guarantee of automatic activation.
+- Verify the existing hooks are active and run the applicable repository gate independently.
+
+Update the skill only when its entry-point behavior needs changing. The actual development rules remain in the approved repository governance revision. Review updates before installation; do not auto-upgrade during a task.
