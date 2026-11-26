@@ -2,6 +2,28 @@
 
 Owner: ZABNIX. Skill version 0.1.0; governance baseline 1.0.2. The skill is a portable entry point into the existing governance policy, not a replacement gate. Do not distribute beyond the pilot until approved.
 
+## Published pilot location (26 Nov 2026)
+
+Published privately under the frpboy account for the pilot, so the team can install and update it with the Skills CLI:
+
+- Repository: https://github.com/frpboy/zerpai-governance (private)
+- Skill path: `skills/zerpai-governance/SKILL.md`
+
+Install (requires your existing GitHub access to the private repository):
+
+```sh
+npx skills add https://github.com/frpboy/zerpai-governance --skill zerpai-governance -g
+```
+
+Update later versions:
+
+```sh
+npx skills update zerpai-governance
+npx skills list -g
+```
+
+The Skills CLI installs one canonical copy under `~/.agents/skills/zerpai-governance` and symlinks it into each coding agent's skills folder, so a single update refreshes every agent. The intended long-term home remains `ZABNIX/zerpai-new` branch `governance/main` (see "Proposed private publication" below); this frpboy repository is the pilot mirror used until that publication clears the governance gate.
+
 ## Local installation (pilot)
 
 Extract this package and inspect the skill. From the extracted directory:
