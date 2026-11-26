@@ -1,0 +1,13 @@
+#!/usr/bin/env sh
+set -e
+sh ./scripts/validate-staged-scope.sh
+
+STAGED_DART=$(git diff --cached --name-only --diff-filter=ACM | grep '\.dart$' || true)
+if [ -n "$STAGED_DART" ]; then
+  dart analyze $STAGED_DART
+fi
+
+STAGED_BE=$(git diff --cached --name-only --diff-filter=ACM | grep '^backend/src/.*\.ts$' || true)
+if [ -n "$STAGED_BE" ]; then
+  npm run build --prefix backend
+fi

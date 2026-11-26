@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-25",
+  "regressions": [
+    { "id": "REG-001", "title": "Operational org user 401/403", "repo": "ERP", "testPath": "backend/src/common/auth/tenant-matrix-and-db-integrity.spec.ts", "status": "IMPLEMENTED" },
+    { "id": "REG-002", "title": "Assigned entities missing from switcher", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-003", "title": "Reports displaying wrong entity data", "repo": "ERP", "testPath": "backend/src/modules/reports/reports.service.spec.ts", "status": "IMPLEMENTED" },
+    { "id": "REG-004", "title": "Inactive entity selected", "repo": "ERP", "testPath": "backend/src/common/auth/tenant-matrix-and-db-integrity.spec.ts", "status": "IMPLEMENTED" },
+    { "id": "REG-005", "title": "Detail-page deep links redirecting to list", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-006", "title": "Duplicate GoRouter route names", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-007", "title": "Session lost after browser refresh", "repo": "POS", "testPath": "test/modules/auth/auth_session_lifecycle_test.dart", "status": "IMPLEMENTED" },
+    { "id": "REG-008", "title": "Entity switcher reloading unnecessarily", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-009", "title": "Controller accessed after disposal", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-010", "title": "setState() called during widget build", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-011", "title": "Infinite shimmer on empty dataset", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-012", "title": "Loading errors displayed as empty data", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-013", "title": "Invalid product update DTO payload", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-014", "title": "Duplicate product names different case", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-015", "title": "Customer address displaying raw UUID", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-016", "title": "Missing billing/shipping addresses in print", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-017", "title": "POS printing plugin runtime failure", "repo": "POS", "testPath": "test/modules/sales/invoice/sales_invoice_print_service_test.dart", "status": "IMPLEMENTED" },
+    { "id": "REG-018", "title": "Missing or incorrect font characters", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-019", "title": "Incorrect stock quantity after transaction", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-020", "title": "Inconsistent frontend/backend contracts", "repo": "ERP", "testPath": "", "status": "BLOCKED" },
+    { "id": "REG-021", "title": "Stale frontend assets after deployment", "repo": "POS", "testPath": "test/core/release/pos_release_update_controller_test.dart", "status": "IMPLEMENTED" },
+    { "id": "REG-022", "title": "Incomplete frontend or backend rollback", "repo": "ERP", "testPath": "scripts/aws/rollback-production.ps1", "status": "IMPLEMENTED" }
+  ]
+}
