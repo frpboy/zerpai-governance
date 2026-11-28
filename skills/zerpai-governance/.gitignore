@@ -1,0 +1,5 @@
+zerpai.local.json
+.governance-ref/
+.env
+.env.*
+*.log

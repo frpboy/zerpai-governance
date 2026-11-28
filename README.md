@@ -1,12 +1,15 @@
 # ZERPAI Governance Agent Skill — pilot candidate
 
-Owner: ZABNIX. Skill version 0.2.0; governance baseline 1.0.3. The skill is a portable entry point into the existing governance policy, not a replacement gate. Do not distribute beyond the pilot until approved.
+Owner: ZABNIX. Skill version 0.3.0; governance baseline 1.0.3. The skill is a portable entry point into the existing governance policy, not a replacement gate. Do not distribute beyond the pilot until approved.
 
-## Package contents (v0.2.0)
+## Package contents (v0.3.0)
 
-- `skills/zerpai-governance/SKILL.md` — the agent entry point, including the missing-file import provisions (Options A–E).
+- `skills/zerpai-governance/SKILL.md` — the agent entry point, including missing-file import provisions (Options A–E), explicit `DEC-091` Rule 10 staging-only exception, and developer-branch compatibility note.
 - `skills/zerpai-governance/references/erp/` — bundled reference copies of the ERP governance 1.0.3 files: the gate, branch policy, onboarding, mandatory reads, changelog, `GOVERNANCE_VERSION`, quality gate, setup script, regression registry, staged-scope validator and Husky hooks (see its `INDEX.md` for workspace target paths).
-- `skills/zerpai-governance/references/pos/` — bundled reference copies of the POS governance 1.0.3 files: POS agent prompt, branch policy, Git workflow, daily merge plan, changelog, `GOVERNANCE_VERSION`, quality gate, setup script and Husky hooks (see its `INDEX.md`).
+- `skills/zerpai-governance/references/pos/` — bundled reference copies of the POS governance 1.0.3 files: POS agent prompt, branch policy, Git workflow, daily merge plan, changelog, `GOVERNANCE_VERSION`, secret-free staging deploy/rollback runbook (`DEPLOY_STAGING.md`), quality gate, setup script and Husky hooks (see its `INDEX.md`).
+- `skills/zerpai-governance/scripts/preflight.ps1` — read-only preflight check for ERP/POS repo roots, Git state, evidence, tools, and AWS identity (`PASS` / `FAIL` / `BLOCKED`).
+- `skills/zerpai-governance/scripts/import-governance.ps1` — one-step helper to fetch missing governance files from `origin/governance/main` into `.governance-ref/` and print the source SHA.
+- `skills/zerpai-governance/templates/zerpai.local.json.example` — local-only (gitignored) repo-path template.
 
 Workspace copies always win over bundled references. Deployment scripts, CI workflows and application code are deliberately not bundled: the skill is never a deployment path.
 

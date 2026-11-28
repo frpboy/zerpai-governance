@@ -4,7 +4,7 @@ description: >-
   Apply mandatory ZERPAI ERP, POS and shared backend development governance whenever working on these repositories, including investigation, planning, UI edits, bug fixes, features, tests, database or configuration changes, Git operations, merges and releases. Discover local policies, preserve developer work, verify changes and report actual results. Do not apply ZERPAI-specific rules to unrelated projects.
 metadata:
   author: ZABNIX
-  version: "0.2.0"
+  version: "0.3.0"
   governance-baseline: "1.0.3"
 ---
 
@@ -45,13 +45,16 @@ Import safeguards (all options):
 This skill package bundles reference copies of the approved governance 1.0.3 files so a workspace that lacks them is never a dead end:
 
 - `references/erp/` — ERP gate (`PRE_MERGE_TEST_AND_DEPLOY_GATE.md`), branch policy, onboarding, mandatory reads, changelog, `GOVERNANCE_VERSION`, plus the ERP quality gate, setup script, regression registry, staged-scope validator and Husky hooks (flattened as `scripts-*` / `hooks-*`; each folder's `INDEX.md` maps every bundled file to its workspace target path).
-- `references/pos/` — POS agent prompt, branch policy, Git workflow, daily merge plan, changelog, `GOVERNANCE_VERSION`, plus the POS quality gate, setup script and Husky hooks (same mapping convention).
+- `references/pos/` — POS agent prompt, branch policy, Git workflow, daily merge plan, changelog, `GOVERNANCE_VERSION`, secret-free staging runbook (`DEPLOY_STAGING.md`), plus the POS quality gate, setup script and Husky hooks (same mapping convention). Note: `AGENTS.md`, `DECISIONS.md`, and `ZERPAI_ERP_MASTER_AUTHORITATIVE_GUIDE.md` reside in the ERP repository (`zerpai-new`), not in `zerpaiposnew`.
+- `scripts/preflight.ps1` — Read-only environment, Git, tool, evidence, and AWS identity preflight check (`PASS` / `FAIL` / `BLOCKED`).
+- `scripts/import-governance.ps1` — One-step helper to fetch missing governance files from `origin/governance/main` into `.governance-ref/` and print the source SHA.
+- `templates/zerpai.local.json.example` — Local-only (gitignored) repo-path template for ERP, POS frontend, and POS backend roots.
 
 Rules for bundled files:
 
 - A file present in the workspace (or the approved companion) always wins over the bundled copy. Bundled copies never override local policy and never authorize anything by themselves.
 - Bundled scripts and hooks are reference copies for the import provisions: when a workspace lacks `scripts/quality-gate.ps1`, `scripts/setup-governance.ps1` or the hooks, they may be imported under the import safeguards above (target paths per `INDEX.md`), and setup still requires authorization (step 3). Never execute a bundled script directly from the skill folder as a substitute for the workspace's own gate when the workspace has one.
-- Deployment scripts, CI workflows and application code are deliberately NOT bundled: this skill is never a deployment path, and deployments remain governed by the gate and explicit authorization only.
+- Executable deployment scripts (`deploy-staging.ps1`, `deploy-production.ps1`, `rollback-production.ps1`) and CI workflows are deliberately NOT bundled: `references/pos/DEPLOY_STAGING.md` is a secret-free runbook only, and deployments remain governed by the repository's `assert-release-gate.ps1` and explicit authorization.
 - If a bundled `GOVERNANCE_VERSION` differs from the workspace baseline, treat the bundle as stale: prefer Options A, C or D, and report the mismatch.
 
 ## Execute the mandatory sequence
@@ -79,7 +82,18 @@ Follow the repository policy's 13 steps in order, recording actual evidence. For
 - Treat `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` and `NOT APPLICABLE` accurately. Skipped checks are not passes. Required unavailable verification blocks the corresponding operation. Consult `scripts/regression-registry.json` for applicable historical regressions.
 - The v1.0.2 generated POS metadata exception is implemented by the gate, not an agent permission to ignore arbitrary dirty files. Do not broaden it or relax merge/release verification.
 - No automatic governance upgrades, application branch merges, permission changes, production access, live database writes or deployments. Inspect workflow triggers before authorized pushes that may deploy; stop if deployment would exceed authorization.
+- **DEC-091 Rule 10 Staging Exception:** Staging-only deployment is permitted *only* when all three conditions hold: (1) explicit user/maintainer authorization for staging, (2) `quality-gate.ps1 -Mode Full` passed with `DEPLOY_VERIFIED` (`< 24h`, matching ERP/POS HEAD SHAs), and (3) the repository's `assert-release-gate.ps1` passes. Production deployments and `rollback-production.ps1` remain strictly prohibited without separate explicit production approval.
+- **Developer-Branch Compatibility:** Non-`DEC-091` developer branches (e.g. `muzammil/main`) may run read-only discovery, local tests, and a separate clean ERP worktree on `origin/PlatformCatalyst/main` for `ZERPAI_ERP_DIR` gate checks; do not push to protected `DEC-091` branches or `main` without maintainer approval.
 - A skill is advisory and may not auto-activate on every host. Do not claim universal enforcement. Existing repository startup rules, hooks and CI remain necessary.
+
+## Live terminal progress and execution observability (mandatory)
+
+Whenever a long-running operation (>30 seconds) is initiated across ERP, POS, backend, database, infrastructure, or deployment workflows (including `pg_dump`, `pg_restore`, migrations, replication/sanitization, Flutter builds/analysis, NestJS builds/tests, Docker builds, AWS CodeBuild, ECS/CloudFront deployments, Terraform, Git clone/push/dependency install, large transfers, and automated tests):
+
+- **Separate visible terminal**: Automatically open a separate, visible PowerShell window (`E:\zerpai-consultant-work\scripts\Invoke-MonitoredCommand.ps1` / `Watch-MonitoredTask.ps1` or equivalent) displaying live progress every 5–10 seconds, keeping it open during and after completion for inspection. Avoid duplicate windows for the same process.
+- **Required live telemetry**: Task name/ID, current phase, PID, start/elapsed time, last activity timestamp, current operation, files/data/speed/percentage/ETA where measurable (never fabricate), CPU & memory utilization, warnings/errors, and final exit code.
+- **Persistent logs & secret hygiene**: Stream stdout/stderr into timestamped log files outside Git repositories (under `E:\zerpai-consultant-work\logs\` for consultant work, or an appropriate local non-tracked logs directory for regular ZERPAI work). Never include passwords, API keys, auth tokens, or connection secrets in monitoring output, and never expose internal monitoring logs to consultants.
+- **Stall detection**: Distinguish `RUNNING`, `WAITING`, `SLOW`, `POSSIBLY STALLED`, `FAILED`, and `COMPLETED`. If no measurable progress occurs for >60s, warn and investigate CPU, file growth, network, DB wait events, or external service status before declaring stalled—never auto-kill merely for silence.
 
 ## Final report format
 
