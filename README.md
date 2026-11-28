@@ -8,6 +8,7 @@ Owner: ZABNIX. Skill version 0.3.0; governance baseline 1.0.3. The skill is a po
 - `skills/zerpai-governance/references/erp/` — bundled reference copies of the ERP governance 1.0.3 files: the gate, branch policy, onboarding, mandatory reads, changelog, `GOVERNANCE_VERSION`, quality gate, setup script, regression registry, staged-scope validator and Husky hooks (see its `INDEX.md` for workspace target paths).
 - `skills/zerpai-governance/references/pos/` — bundled reference copies of the POS governance 1.0.3 files: POS agent prompt, branch policy, Git workflow, daily merge plan, changelog, `GOVERNANCE_VERSION`, secret-free staging deploy/rollback runbook (`DEPLOY_STAGING.md`), quality gate, setup script and Husky hooks (see its `INDEX.md`).
 - `skills/zerpai-governance/scripts/preflight.ps1` — read-only preflight check for ERP/POS repo roots, Git state, evidence, tools, and AWS identity (`PASS` / `FAIL` / `BLOCKED`).
+- `skills/zerpai-governance/scripts/bootstrap-dev.ps1` — one-command developer setup: creates a clean `zerpai-new-gate` ERP worktree if the developer's ERP branch lacks gate scripts or is dirty, sets `ZERPAI_ERP_DIR`, writes `zerpai.local.json`, and runs `preflight.ps1`.
 - `skills/zerpai-governance/scripts/import-governance.ps1` — one-step helper to fetch missing governance files from `origin/governance/main` into `.governance-ref/` and print the source SHA.
 - `skills/zerpai-governance/templates/zerpai.local.json.example` — local-only (gitignored) repo-path template.
 
