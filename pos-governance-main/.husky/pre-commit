@@ -1,0 +1,1 @@
+#!/usr/bin/env shset -eSTAGED_AGENTS=$(git diff --cached --name-only | grep -E '^AGENTS\.md$' || true)if [ -n "$STAGED_AGENTS" ]; then  echo "BLOCKED: AGENTS.md must not be staged or committed." >&2  exit 1fiSTAGED_DART=$(git diff --cached --name-only --diff-filter=ACM | grep '\.dart$' || true)if [ -n "$STAGED_DART" ]; then  dart analyze $STAGED_DARTfi
