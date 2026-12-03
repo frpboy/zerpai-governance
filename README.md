@@ -23,6 +23,8 @@ Pass `-PosRoot` or set `ZERPAI_POS_DIR` when needed. `CrossApp` and `Full` requi
 
 ## Optional hooks
 
+Known limitation: changing a repository's origin URL after installing hooks changes its governance data identity. Restore the original URL before uninstalling, or inspect the saved hook configuration and restore it manually.
+
 Hook installation requires explicit developer approval and uses repository-local Git configuration:
 
 ```powershell
