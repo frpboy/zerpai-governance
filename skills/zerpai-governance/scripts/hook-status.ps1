@@ -1,0 +1,2 @@
+[CmdletBinding()]param([Parameter(Mandatory)][string]$RepoRoot)
+. (Join-Path $PSScriptRoot 'Governance.Common.ps1');$repo=Resolve-GovernanceRepo $RepoRoot 'Repository';$current=(git -C $repo.Root config --local --get core.hooksPath 2>$null).Trim();$data=Get-GovernanceRepoDataDir $repo;$expected=Join-Path $data 'hooks';[pscustomobject]@{Repository=$repo.Root;CurrentHooksPath=$current;ExpectedSkillPath=$expected;Installed=($current -eq $expected);StatePresent=(Test-Path (Join-Path $expected 'state.json'))}|Format-List
