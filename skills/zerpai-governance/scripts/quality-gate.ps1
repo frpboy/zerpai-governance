@@ -16,6 +16,7 @@ try {$erp=Find-GovernanceRepo $ErpRoot 'ZERPAI_ERP_DIR' 'ERP'}catch{$erp=$null;$
 try {$pos=Find-GovernanceRepo $PosRoot 'ZERPAI_POS_DIR' 'POS'}catch{$pos=$null;$blockers+=$_.Exception.Message}
 if($Scope -eq 'Auto') { if($Mode -in 'MergeCandidate','Full'){$Scope='CrossApp'} elseif($ChangedFiles -match '(^|/)(backend/src|lib/shared)/'){$Scope='CrossApp'} elseif($pos -and -not $erp){$Scope='PosOnly'} elseif($erp){$Scope='ErpOnly'} else {$Scope='GovernanceOnly'} }
 $needsErp=$Scope -in 'ErpOnly','CrossApp'; $needsPos=$Scope -in 'PosOnly','CrossApp'
+if($Mode -eq 'Full' -and $Scope -ne 'CrossApp'){$blockers+='Full verification requires CrossApp scope and both ERP and POS roots'}
 if($Scope -eq 'CrossApp' -and (-not $erp -or -not $pos)){$blockers+='CrossApp verification requires both ERP and POS roots'}
 if($needsErp -and -not $erp){$blockers+='ERP root is required for selected scope'}
 if($needsPos -and -not $pos){$blockers+='POS root is required for selected scope'}
@@ -34,10 +35,11 @@ function Invoke-GateCommand($Id,$Repo,$Command) {
  } catch {Add-Check $Id 'BLOCKED' $_.Exception.Message -1}
 }
 if($blockers.Count -eq 0) {
+ $registry=Join-Path (Split-Path $PSScriptRoot) 'references\erp\scripts-regression-registry.json';if(-not (Test-Path -LiteralPath $registry)){Add-Check 'GOV-REGISTRY' 'BLOCKED' 'Missing regression registry' -1}else{try{$registryData=Get-Content -Raw -LiteralPath $registry|ConvertFrom-Json;if(-not $registryData.regressions){throw 'Missing regressions'};$pending=@($registryData.regressions|Where-Object {$_.status -ne 'IMPLEMENTED'});Add-Check 'GOV-REGISTRY' 'PASS' "Pending automation: $($pending.Count)" 0}catch{Add-Check 'GOV-REGISTRY' 'BLOCKED' $_.Exception.Message -1}}
  if($Scope -eq 'GovernanceOnly' -or $Mode -eq 'Full'){
   $parseErrors=@();Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1'|ForEach-Object {$tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors);$parseErrors+=@($errors)}
   if($parseErrors.Count){Add-Check 'GOV-PS-PARSE' 'FAIL' ($parseErrors -join '; ') 1}else{Add-Check 'GOV-PS-PARSE' 'PASS' 'Skill PowerShell scripts parsed' 0}
-  $hooks=Join-Path (Split-Path $PSScriptRoot) 'hooks';$shell=Get-Command sh -ErrorAction SilentlyContinue;if($shell){& $shell.Source -n (Join-Path $hooks 'pre-commit') (Join-Path $hooks 'pre-push') (Join-Path $hooks 'commit-msg');if($LASTEXITCODE -eq 0){Add-Check 'GOV-SH-SYNTAX' 'PASS' 'Hook shell syntax' 0}else{Add-Check 'GOV-SH-SYNTAX' 'FAIL' 'Hook shell syntax' $LASTEXITCODE}}else{Add-Check 'GOV-SH-SYNTAX' 'BLOCKED' 'sh unavailable' -1}
+  $hooks=Join-Path (Split-Path $PSScriptRoot) 'hooks';$git=(Get-Command git -ErrorAction SilentlyContinue);$shell=if($git){Join-Path (Split-Path (Split-Path $git.Source)) 'bin\sh.exe'}else{''};if($shell -and (Test-Path $shell)){$syntaxOk=$true;foreach($hook in 'pre-commit','pre-push','commit-msg'){& $shell -n (Join-Path $hooks $hook);if($LASTEXITCODE -ne 0){$syntaxOk=$false}};if($syntaxOk){Add-Check 'GOV-SH-SYNTAX' 'PASS' 'Hook shell syntax' 0}else{Add-Check 'GOV-SH-SYNTAX' 'FAIL' 'Hook shell syntax' 1}}else{Add-Check 'GOV-SH-SYNTAX' 'BLOCKED' 'Git shell unavailable' -1}
  }
  foreach($repo in @($erp,$pos)|Where-Object {$_}) { Add-Check "$($repo.Label)-IDENTITY" 'PASS' "$($repo.Head); dirty=$($repo.DirtyCount)" }
  foreach($repo in @(@($erp,$needsErp),@($pos,$needsPos))) { if($repo[1] -and $repo[0]) { $r=$repo[0]; if(Test-Path (Join-Path $r.Root 'backend/package.json')){Invoke-GateCommand "$($r.Label)-BE-BUILD" $r 'npm run build --prefix backend';if($r.Label -eq 'POS'){Invoke-GateCommand 'POS-BE-TYPECHECK' $r 'npm run typecheck --prefix backend'};Invoke-GateCommand "$($r.Label)-BE-JEST" $r 'Set-Location backend; cmd.exe /c npm test -- --runInBand --ci'}else{Add-Check "$($r.Label)-BE-MANIFEST" 'BLOCKED' 'Missing backend/package.json' -1}; if(Test-Path (Join-Path $r.Root 'pubspec.yaml')){Invoke-GateCommand "$($r.Label)-FE-ANALYZE" $r 'flutter analyze --no-pub';Invoke-GateCommand "$($r.Label)-FE-TEST" $r 'flutter test --reporter=compact'}else{Add-Check "$($r.Label)-FE-MANIFEST" 'BLOCKED' 'Missing pubspec.yaml' -1} } }
