@@ -41,5 +41,5 @@ function Get-GovernanceRepoDataDir($Repo) {
 }
 
 function Test-GovernanceAuthorizedRemote($Repo) {
-  return $Repo.Remote -match '(?i)(github\\.com[:/]ZABNIX/(zerpai-new|zerpaiposnew)(?:\\.git)?$|github\\.com[:/]frpboy/zerpai-governance(?:\\.git)?$)'
+  return $Repo.Remote -match '(?i)^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(?:ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)(?:\.git)?$'
 }

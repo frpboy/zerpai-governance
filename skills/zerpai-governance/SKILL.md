@@ -6,20 +6,23 @@ description: >-
   hooks from this installed skill; never requires governance files in an application.
 metadata:
   author: ZABNIX
-  version: "0.4.0"
+  version: "0.5.0"
   governance-baseline: "1.0.3"
 ---
 
-# ZERPAI Governance 0.4.0
+# ZERPAI Governance 0.5.0
 
 This is an opt-in, standalone governance package. It applies only after the developer invokes it or installs its hooks for an authorized ZERPAI repository. It does not alter ordinary ERP/POS development, CI, deployment, or Git behavior when absent.
 
 ## Start
 
-1. Discover the Git root, remote, branch, HEAD, worktree state, and requested ERP/POS roots. Preserve existing work.
-2. Read applicable policy from `references/` as historical guidance; application-local policy remains authoritative when it exists, but its absence is not an error for this skill.
-3. Run `scripts/preflight.ps1` then `scripts/quality-gate.ps1` from this installed directory. Use `-ErpRoot`, `-PosRoot`, or `ZERPAI_ERP_DIR` / `ZERPAI_POS_DIR`.
-4. Install hooks only with explicit developer authorization: `scripts/install-hooks.ps1 -RepoRoot <root>`. The installer preserves a pre-existing custom hook path and uses repository-local configuration only.
+For every new governed session, complete PCMP-001 initialization before any application write: discover the actual workspace and Git root, remote, branch, HEAD and worktree; ask the developer to select the developer log (or confirm the previously configured log); and read the configured shared project context, applicable instructions, relevant log history, architecture, schema references and task-related source. Compare its recorded revision to HEAD and inspect relevant intervening history. Clarify material uncertainty. Missing context or log authorization blocks application modifications; analysis-only requests remain read-only.
+
+1. **Before any application modification, load and follow [SMCP-001](policies/STRICT_MINIMAL_CHANGE_POLICY.md).** Discover the Git root, remote, branch, HEAD, worktree state, and requested ERP/POS roots. Preserve existing work and clarify material ambiguity.
+2. For a governed change, initialize the narrowest task scope before the first write with `scripts/initialize-change-scope.ps1`. Scope data is user-local and never enters an application repository. Validate it before completion, commit, push, merge, or deployment with `scripts/validate-change-scope.ps1`.
+3. Read applicable policy from `references/` as historical guidance; application-local policy remains authoritative when it exists, but its absence is not an error for this skill.
+4. Run `scripts/preflight.ps1` then `scripts/quality-gate.ps1` from this installed directory. Use `-ErpRoot`, `-PosRoot`, or `ZERPAI_ERP_DIR` / `ZERPAI_POS_DIR`.
+5. Install hooks only with explicit developer authorization: `scripts/install-hooks.ps1 -RepoRoot <root>`. The installer preserves a pre-existing custom hook path and uses repository-local configuration only.
 
 ## Gate semantics
 
@@ -27,7 +30,37 @@ This is an opt-in, standalone governance package. It applies only after the deve
 
 The gate records real command exit codes and exact SHAs. It never creates `DEPLOY_VERIFIED`; Full only reports a candidate requiring an independently authorized release workflow and valid release evidence. No deployment, database mutation, merge, or push is authorized by this skill.
 
+## SMCP-001 enforcement
+
+Scope enforcement is deliberately opt-in: pass both `-EnforceChangeScope` and `-ChangeScopePath` to `quality-gate.ps1`, or run the validator directly. It never changes ordinary developer workflows. Missing or invalid metadata fails closed for an actively governed task; review the full attributable diff even when validation passes.
+
+## SMCP-002: Git history first and minimum corrective change
+
+For a broken feature or workflow, inspect its current implementation and relevant `git log`, `git diff`, `git blame`, and `git show` history. Identify when and why behavior changed, compare any previously working implementation, and adapt only the necessary fragments. For a new feature, search current code and relevant history for existing implementations and reusable components, compare approaches, and choose the smallest complete, secure, maintainable and backward-compatible extension.
+
+Preserve unrelated names, imports, formatting, comments, structure, contracts, queries, calculations, architecture, dependencies and developer work. Never recover by hard reset, blanket restoration, force checkout, destructive clean or wholesale revert. Before substantial changes, assess a smaller correct solution; explain and obtain approval for material scope expansion. Review every changed hunk, run applicable tests, and report the revision examined, confirmed root cause, changed files, line counts and actual results.
+
+## Mandatory engineering discipline
+
+Establish evidence before assumptions: verify repository, branch, SHA, application version, endpoints, configuration and deployed and database environments as relevant. Trace the complete affected data flow, inspect source, history, logs, network and schema as applicable, distinguish facts from hypotheses, and fix the originating cause. Do not hide defects with retries, delays, suppressed errors or fabricated success. If material uncertainty remains, ask before implementing speculation.
+
+Preserve API and database contracts, business calculations, authentication, tenant and entity isolation, stock and accounting integrity, documents, printing and shared ERP/POS consumers. Avoid unnecessary requests, queries, rebuilds, listeners, timers, polling, calculations, processes and dependencies; examine existing lifecycle, caching and pagination. Preserve backward compatibility and do not modify unrelated functionality or databases without authorization.
+
+Investigate failed tests rather than weakening assertions or suppressing failures. When a fix fails, reassess evidence and root cause rather than accumulating speculative patches; remove only your own unsuccessful changes when safe. Verify actual affected behavior beyond compilation or unit tests where applicable, report limitations honestly, and never claim an unverified resolution.
+
+## PCMP-001: persistent context and activity log
+
+Use `scripts/project-context.ps1 -Action Discover -RepoRoot <root>` to find the shared context and configured log; ask the developer to confirm the log every session. Use `Configure` only with explicit selection and `-DeveloperConfirmed`, and `AppendLog` only after confirmation. `AppendContext` records verified updates and the current revision. The helper reports stale or missing context; investigate intervening history before updating it.
+
+Use one shared, workspace-specific context in user-local governance data for participating agents; use private shared storage only when explicitly approved. Do not put governance metadata in ERP/POS repositories or publish confidential context. Keep ERP, POS and separate workspaces distinct. Build initial context from verified documentation, source and history; record purpose, stack, structure, contracts, business and security rules, reusable components, decisions, environments, tests, known defects, current status, authorization boundaries, references and revision. Mark uncertainty and prefer current verified source over stale context.
+
+Preserve the first context and append dated, meaningful updates that explicitly supersede obsolete information. Record meaningful activities throughout the session in the developer-selected log: request, session and agent identity, starting Git state, context and evidence read, findings, approvals, scope, file changes and reasons, commands and actual outcomes, tests, commits and separately authorized deployments, outstanding issues and final state. Exclude secrets and sensitive records. Use actual Asia/Kolkata time formatted `yyyy-MM-dd HH:mm:ss IST (+05:30)`.
+
+Developer logs are read and append only. Preserve original bytes, encoding and line endings; verify the original byte prefix after appending, detect concurrent changes and stop rather than overwrite. Correct old entries with a new entry. Before ending, verify logging and context updates, record final Git state, verification, unresolved work and next action. Context or logging never grants application-change authorization.
+
 ## Hooks and rollback
+
+For explicitly installed hooks, set `ZERPAI_CHANGE_SCOPE_ENFORCE=1` and `ZERPAI_CHANGE_SCOPE_PATH` to the task record to enforce scope at pre-commit and pre-push. Missing scope metadata blocks those opted-in hooks.
 
 Use `scripts/hook-status.ps1 -RepoRoot <root>` to inspect installation. `scripts/uninstall-hooks.ps1 -RepoRoot <root>` removes only this skill's currently active hook path and restores the saved local setting when safe. Hooks are stored in user-local data, never under an application worktree.
 

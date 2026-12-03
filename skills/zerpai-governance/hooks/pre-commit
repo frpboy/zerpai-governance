@@ -1,4 +1,4 @@
 #!/usr/bin/env sh
 set -eu
 ROOT=$(git rev-parse --show-toplevel)
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/run-hook.ps1" -Hook pre-commit -RepoRoot "$ROOT" -Args "$1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/run-hook.ps1" -Hook pre-commit -RepoRoot "$ROOT"

@@ -3,10 +3,15 @@
  [string]$ErpRoot='',[string]$PosRoot='',
  [ValidateSet('Auto','GovernanceOnly','ErpOnly','PosOnly','CrossApp')][string]$Scope='Auto',
  [string[]]$ChangedFiles=@(),[string]$BaseSha='',[string]$TargetSha='',[switch]$AllowDirtyBaseline,
+ [switch]$EnforceChangeScope,[string]$ChangeScopePath='',
  [string]$SimulateFailureCheck='',[int]$CommandTimeoutSeconds=600
 )
 . (Join-Path $PSScriptRoot 'Governance.Common.ps1')
 $ErrorActionPreference='Stop'; $checks=@(); $blockers=@()
+if($EnforceChangeScope){
+ if(-not $ChangeScopePath){$blockers+='SMCP-001 enforcement requires ChangeScopePath'}
+ else {$scopeRepo=if($ErpRoot){$ErpRoot}elseif($PosRoot){$PosRoot}else{''};if(-not $scopeRepo){$blockers+='SMCP-001 enforcement requires an explicitly supplied repository root'}else{& (Join-Path $PSScriptRoot 'validate-change-scope.ps1') -RepoRoot $scopeRepo -ScopePath $ChangeScopePath;if($LASTEXITCODE -ne 0){$blockers+='SMCP-001 change-scope validation failed'}}}
+}
 try {$erp=Find-GovernanceRepo $ErpRoot 'ZERPAI_ERP_DIR' 'ERP'}catch{$erp=$null;$blockers+=$_.Exception.Message}
 try {$pos=Find-GovernanceRepo $PosRoot 'ZERPAI_POS_DIR' 'POS'}catch{$pos=$null;$blockers+=$_.Exception.Message}
 if($Scope -eq 'Auto') { if($Mode -in 'MergeCandidate','Full'){$Scope='CrossApp'} elseif($ChangedFiles -match '(^|/)(backend/src|lib/shared)/'){$Scope='CrossApp'} elseif($pos -and -not $erp){$Scope='PosOnly'} elseif($erp){$Scope='ErpOnly'} else {$Scope='GovernanceOnly'} }
@@ -15,19 +20,33 @@ if($Scope -eq 'CrossApp' -and (-not $erp -or -not $pos)){$blockers+='CrossApp ve
 if($needsErp -and -not $erp){$blockers+='ERP root is required for selected scope'}
 if($needsPos -and -not $pos){$blockers+='POS root is required for selected scope'}
 foreach($repo in @($erp,$pos)|Where-Object {$_}) { if(-not(Test-GovernanceAuthorizedRemote $repo)){$blockers+="$($repo.Label) remote is not an authorized ZERPAI remote"}; if($repo.DirtyCount -gt 0 -and -not($Mode -eq 'Baseline' -and $AllowDirtyBaseline)){$blockers+="$($repo.Label) working tree is dirty"} }
+if($erp -and $erp.Remote -notmatch '(?i)^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)ZABNIX/zerpai-new(?:\.git)?$'){$blockers+='ERP repository identity mismatch'}
+if($pos -and $pos.Remote -notmatch '(?i)^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)ZABNIX/zerpaiposnew(?:\.git)?$'){$blockers+='POS repository identity mismatch'}
 function Add-Check($Id,$Status,$Detail,[int]$ExitCode=0){$script:checks += [pscustomobject]@{id=$Id;status=$Status;exitCode=$ExitCode;detail=$Detail}}
 function Invoke-GateCommand($Id,$Repo,$Command) {
  if($SimulateFailureCheck -eq $Id){Add-Check $Id 'FAIL' 'Simulated failure' 1;return}
- $old=Get-Location; try {Set-Location $Repo.Root; & powershell -NoProfile -Command $Command; $code=$LASTEXITCODE; if($code -eq 0){Add-Check $Id 'PASS' $Command 0}else{Add-Check $Id 'FAIL' $Command $code}} catch {Add-Check $Id 'BLOCKED' $_.Exception.Message -1} finally {Set-Location $old}
+ try {
+  if($CommandTimeoutSeconds -le 0){throw 'Command timeout must be positive'}
+  $psi=New-Object System.Diagnostics.ProcessStartInfo; $psi.FileName='powershell'; $psi.Arguments='-NoProfile -Command "'+$Command+'; exit $LASTEXITCODE"'; $psi.WorkingDirectory=$Repo.Root; $psi.UseShellExecute=$false; $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
+  $proc=New-Object System.Diagnostics.Process; $proc.StartInfo=$psi; [void]$proc.Start(); $out=$proc.StandardOutput.ReadToEndAsync(); $err=$proc.StandardError.ReadToEndAsync()
+  if(-not $proc.WaitForExit($CommandTimeoutSeconds*1000)){& taskkill /T /F /PID $proc.Id 2>$null|Out-Null;Add-Check $Id 'BLOCKED' "Timed out after $CommandTimeoutSeconds seconds" 124;return}
+  $stdout=$out.Result; $stderr=$err.Result; if($stdout){Write-Output $stdout};if($stderr){Write-Output $stderr};$code=$proc.ExitCode;if($code -eq 0){Add-Check $Id 'PASS' $Command 0}else{Add-Check $Id 'FAIL' $Command $code}
+ } catch {Add-Check $Id 'BLOCKED' $_.Exception.Message -1}
 }
 if($blockers.Count -eq 0) {
+ if($Scope -eq 'GovernanceOnly' -or $Mode -eq 'Full'){
+  $parseErrors=@();Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1'|ForEach-Object {$tokens=$null;$errors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors);$parseErrors+=@($errors)}
+  if($parseErrors.Count){Add-Check 'GOV-PS-PARSE' 'FAIL' ($parseErrors -join '; ') 1}else{Add-Check 'GOV-PS-PARSE' 'PASS' 'Skill PowerShell scripts parsed' 0}
+  $hooks=Join-Path (Split-Path $PSScriptRoot) 'hooks';$shell=Get-Command sh -ErrorAction SilentlyContinue;if($shell){& $shell.Source -n (Join-Path $hooks 'pre-commit') (Join-Path $hooks 'pre-push') (Join-Path $hooks 'commit-msg');if($LASTEXITCODE -eq 0){Add-Check 'GOV-SH-SYNTAX' 'PASS' 'Hook shell syntax' 0}else{Add-Check 'GOV-SH-SYNTAX' 'FAIL' 'Hook shell syntax' $LASTEXITCODE}}else{Add-Check 'GOV-SH-SYNTAX' 'BLOCKED' 'sh unavailable' -1}
+ }
  foreach($repo in @($erp,$pos)|Where-Object {$_}) { Add-Check "$($repo.Label)-IDENTITY" 'PASS' "$($repo.Head); dirty=$($repo.DirtyCount)" }
- foreach($repo in @(@($erp,$needsErp),@($pos,$needsPos))) { if($repo[1] -and $repo[0]) { $r=$repo[0]; if(Test-Path (Join-Path $r.Root 'backend/package.json')){Invoke-GateCommand "$($r.Label)-BE-BUILD" $r 'npm run build --prefix backend'}; if(Test-Path (Join-Path $r.Root 'pubspec.yaml')){Invoke-GateCommand "$($r.Label)-FE-ANALYZE" $r 'flutter analyze --no-pub'} } }
- if($Mode -eq 'Full') { foreach($r in @($erp,$pos)|Where-Object {$_}) { $evidence=Join-Path (Get-GovernanceRepoDataDir $r) 'release-evidence.json'; if(Test-Path $evidence){Add-Check "$($r.Label)-RELEASE-EVIDENCE" 'PASS' $evidence}else{Add-Check "$($r.Label)-RELEASE-EVIDENCE" 'BLOCKED' 'No valid skill-local release evidence' -1} } }
+ foreach($repo in @(@($erp,$needsErp),@($pos,$needsPos))) { if($repo[1] -and $repo[0]) { $r=$repo[0]; if(Test-Path (Join-Path $r.Root 'backend/package.json')){Invoke-GateCommand "$($r.Label)-BE-BUILD" $r 'npm run build --prefix backend';if($r.Label -eq 'POS'){Invoke-GateCommand 'POS-BE-TYPECHECK' $r 'npm run typecheck --prefix backend'};Invoke-GateCommand "$($r.Label)-BE-JEST" $r 'Set-Location backend; cmd.exe /c npm test -- --runInBand --ci'}else{Add-Check "$($r.Label)-BE-MANIFEST" 'BLOCKED' 'Missing backend/package.json' -1}; if(Test-Path (Join-Path $r.Root 'pubspec.yaml')){Invoke-GateCommand "$($r.Label)-FE-ANALYZE" $r 'flutter analyze --no-pub';Invoke-GateCommand "$($r.Label)-FE-TEST" $r 'flutter test --reporter=compact'}else{Add-Check "$($r.Label)-FE-MANIFEST" 'BLOCKED' 'Missing pubspec.yaml' -1} } }
+ if($Mode -eq 'Full') { if($erp -and $pos){if($env:PLAYWRIGHT_BASE_URL){Invoke-GateCommand 'ERP-E2E-PLAYWRIGHT' $erp 'npx playwright test'}else{Add-Check 'ERP-E2E-PLAYWRIGHT' 'BLOCKED' 'Live Playwright target not configured' -1};Invoke-GateCommand 'ERP-FE-RELEASE' $erp 'flutter build web --release --pwa-strategy=none';Invoke-GateCommand 'POS-FE-RELEASE' $pos 'flutter build web --release --pwa-strategy=none'};foreach($r in @($erp,$pos)|Where-Object {$_}) { $evidence=Join-Path (Get-GovernanceRepoDataDir $r) 'release-evidence.json'; try { & (Join-Path $PSScriptRoot 'validate-release-evidence.ps1') -EvidencePath $evidence -RepoRoot $r.Root; if($LASTEXITCODE -eq 0){Add-Check "$($r.Label)-RELEASE-EVIDENCE" 'PASS' $evidence}else{Add-Check "$($r.Label)-RELEASE-EVIDENCE" 'BLOCKED' 'Invalid release evidence' -1} } catch {Add-Check "$($r.Label)-RELEASE-EVIDENCE" 'BLOCKED' $_.Exception.Message -1} } }
 }
 foreach($b in $blockers){Add-Check 'PREREQUISITE' 'BLOCKED' $b -1}
+if(@($checks|Where-Object {$_.id -match '^(GOV-PS-PARSE|GOV-SH-SYNTAX)$|-(BE-BUILD|BE-JEST|FE-ANALYZE|FE-TEST)$'}).Count -eq 0){Add-Check 'EXECUTED-CHECKS' 'BLOCKED' 'No applicable checks executed' -1}
 $status=if(@($checks|Where-Object {$_.status -ne 'PASS'}).Count){'BLOCKED'}else{'VERIFIED'}
 $repos=@($erp,$pos)|Where-Object {$_}; $dir=Join-Path (Get-GovernanceDataRoot) 'runs'; New-Item -ItemType Directory -Force -Path $dir|Out-Null
-$record=[ordered]@{timestamp=(Get-Date).ToString('o');mode=$Mode;scope=$Scope;status=$status;eligibility=if($Mode -eq 'Full' -and $status -eq 'VERIFIED'){'RELEASE_CANDIDATE'}elseif($status -eq 'VERIFIED'){'VERIFIED'}else{'BLOCKED'};repositories=@($repos|ForEach-Object @{label=$_.Label;root=$_.Root;headSha=$_.Head;branch=$_.Branch;dirtyCount=$_.DirtyCount});checks=$checks}
+$record=[ordered]@{timestamp=(Get-Date).ToString('o');mode=$Mode;scope=$Scope;status=$status;eligibility=if($Mode -eq 'Full' -and $status -eq 'VERIFIED'){'RELEASE_CANDIDATE'}elseif($status -eq 'VERIFIED'){'VERIFIED'}else{'BLOCKED'};repositories=@($repos|ForEach-Object { @{label=$_.Label;root=$_.Root;headSha=$_.Head;branch=$_.Branch;dirtyCount=$_.DirtyCount} });checks=$checks}
 $file=Join-Path $dir ("run-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss')); $record|ConvertTo-Json -Depth 8|Set-Content -Encoding utf8 $file; Write-Output "Evidence: $file"; $checks|Format-Table -AutoSize
 if($status -ne 'VERIFIED'){exit 1};exit 0
