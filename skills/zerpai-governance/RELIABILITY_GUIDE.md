@@ -1,0 +1,45 @@
+# Reliability guard — release candidate 0.6.0-rc1
+
+Prerequisites: Python 3.10+, Git 2.38+, full history, isolated clean exact merge commit, centrally reviewed policy. No dependencies beyond standard library. Existing PowerShell scripts remain unchanged. On Windows use `py -3` or a verified Python executable; the example application suite commands target Linux CI and need platform-specific executable resolution if used on Windows. Test the original PowerShell acceptance suite on a Windows host before shipping.
+
+## Structural candidate gate
+
+Run from the installed skill or a separately checked out trusted governance commit. The caller must obtain BASE/HEAD/CANDIDATE from the authoritative GitHub event/API and verify they are current before merging. Do not derive the target from stale local state. Shell variables below are examples, not fixed revisions.
+
+```sh
+python3 scripts/reliability_gate.py candidate --repo "$APP" --base "$BASE" --head "$HEAD" --candidate "$CANDIDATE" --policy "$TRUSTED_POLICY"
+```
+
+An independently authorized `--approval /outside/checkout/review.json` is required for protected paths, tests, deletes or overlap. It must match the exact candidate. Do not manufacture it. This version supports only a two-parent single-PR candidate; squash/rebase, merge queues with multiple PRs and fast-forward require a separately reviewed adapter. No automatic conflict resolution is included. Git's merge-tree may respect repository attributes and merge drivers; use clean CI Git configuration and no untrusted external drivers. An automatic merge can still have a semantic defect.
+
+## Executed mode
+
+Install pinned dependencies and browsers using the existing trusted CI setup, provision a disposable candidate-specific PostgreSQL/backend/frontend environment and verify actual app/backend SHA, then run:
+
+```sh
+python3 scripts/reliability_gate.py candidate --repo "$APP" --base "$BASE" --head "$HEAD" --candidate "$CANDIDATE" --policy "$TRUSTED_POLICY" --approval "$REVIEW" --run-suites --evidence "$RUNNER_TEMP/candidate-evidence.json"
+```
+
+Omit `--approval` when no protected review is needed. The example ERP policy is conservative and executes all five configured suites for any change, including real Playwright execution. The minimum browser test count is intentionally only one for initial fixture testing; before enforcement, replace it with a reviewed count and required named business tests. It fails if browser results are absent, skipped, flaky or unexpected. `PLAYWRIGHT_BASE_URL` must target the isolated candidate; the guard checks presence but does not independently authenticate the endpoint. Existing ERP Playwright config uses a Windows-only local webserver command; provision a separate non-local isolated URL or obtain approval for a portable app-side fix. Do not point it at shared staging or production. Browser tests in the provided ERP backup are limited and may skip; failures are expected until fixed. POS commands and browser coverage must be independently audited; do not copy ERP defaults blindly. Integration, contract, performance and migration suites can be added as reviewed argv/cwd/timeout entries and impact rules. A command's success alone is not proof of test integrity.
+
+The evidence JSON must be outside application source and is created exclusively; it is not cryptographically signed. Local files are not a security boundary. Trusted CI must protect the policy, approval and evidence from candidate code and check actual execution. Evidence generation on failure is limited to structured stderr and CI logs; no pass record is written. Existing local quality-gate evidence remains independent.
+
+## Release identity check
+
+From a trusted deployment job (not PR runner), obtain verified staging certification, requested production manifest, exact downloaded frontend archive, actual image digest from trusted registry lookup, complete migration SQL archive and current production ledger export. The ledger is a JSON object mapping each applied migration ID to `sha256:<hex>`. Archive filenames must be `<id>.sql`; include all historical migrations in sorted ID order. Empty history means empty directory and `{}` ledger. Never reconstruct historical checksums by editing previously applied SQL.
+
+```sh
+python3 scripts/reliability_gate.py release --staging "$CERTIFIED" --requested "$REQUESTED" --frontend "$BUNDLE" --backend-digest "$REGISTRY_DIGEST" --applied-ledger "$LEDGER" --migration-dir "$ARCHIVE"
+```
+
+Production manifest must be identical in release identity fields to staging manifest, with environment `production`. A trusted upstream job must authenticate the certification, review and release provenance; this command compares supplied inputs, does not validate their authority or contact AWS/DB. Re-check ledger under the migration runner lock. `IDENTITY_MATCH_ONLY` returns pending migrations but does not apply them. For environment-specific Flutter builds, do not fake an identical checksum: defer rollout pending a separately reviewed variant promotion scheme.
+
+## Rollout
+
+1. Integrate only in governance repository, run new Python tests and existing PowerShell tests. Keep 0.5.0 stable until maintainer acceptance.
+2. Run shadow checks against sample ERP/POS PRs in disposable checkouts, including failure cases. Keep evidence outside apps. No hooks or app changes required.
+3. Establish trusted CI provenance, a review broker, isolated candidate deployments, and complete app-specific tests; audit POS separately. Obtain explicit permission for minimal application workflow integration or configure organization-level trusted workflows.
+4. Require the combined candidate check and the existing quality gate through branch rules. Serialize merges and recheck the target immediately before merge. For a final merge generated differently, revalidate the resulting exact source/tree and release identity.
+5. Deploy only after staging certification and release approval. Verify actual production identities and business smoke tests; exercise rollback in a disposable environment.
+
+Rollback of this additive skill change: revert its integration commit in the governance repository (after review), reinstall the last approved version and refresh previously opted-in hooks only if needed. No application reset or file copying is required.

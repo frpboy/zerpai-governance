@@ -30,6 +30,14 @@ For every new governed session, complete PCMP-001 initialization before any appl
 
 The gate records real command exit codes and exact SHAs. It never creates `DEPLOY_VERIFIED`; Full only reports a candidate requiring an independently authorized release workflow and valid release evidence. No deployment, database mutation, merge, or push is authorized by this skill.
 
+## ERP-REL-001: candidate and release reliability (release candidate)
+
+For governed merge or release work, load [ERP-REL-001](policies/ENGINEERING_RELIABILITY_POLICY.md) and follow [RELIABILITY_GUIDE.md](RELIABILITY_GUIDE.md). Use the standalone candidate/release guard in addition to, not instead of, existing checks. Structural verification is not executed regression evidence; locally generated evidence does not authorize deployment. Missing trusted inputs or coverage block certification. Keep the new guard in shadow mode until independently accepted and centrally enforced.
+
+## LCCP-001: optional LeanCTX compatibility
+
+When LeanCTX blocks a command or the developer requests setup assistance, follow [LCCP-001](policies/LEANCTX_COMPATIBILITY_POLICY.md). Report the denial and outstanding checks. Offer developer-controlled options; never modify security settings, bypass a denial, or weaken governance. LeanCTX is not required.
+
 ## SMCP-001 enforcement
 
 Scope enforcement is deliberately opt-in: pass both `-EnforceChangeScope` and `-ChangeScopePath` to `quality-gate.ps1`, or run the validator directly. It never changes ordinary developer workflows. Missing or invalid metadata fails closed for an actively governed task; review the full attributable diff even when validation passes.
