@@ -24,6 +24,14 @@ For every new governed session, complete PCMP-001 initialization before any appl
 4. Run `scripts/preflight.ps1` then `scripts/quality-gate.ps1` from this installed directory. Use `-ErpRoot`, `-PosRoot`, or `ZERPAI_ERP_DIR` / `ZERPAI_POS_DIR`.
 5. Install hooks only with explicit developer authorization: `scripts/install-hooks.ps1 -RepoRoot <root>`. The installer preserves a pre-existing custom hook path and uses repository-local configuration only.
 
+## ZMIRS / AIDP-001 (consolidated release candidate)
+
+For governed implementation sessions, read [AIDP-001](policies/AI_FIRST_DEVELOPMENT_POLICY.md) in full. Before any write, apply [ATCP-001](policies/ATCP-001_TASK_COORDINATION_AND_PREFLIGHT.md), [PCMP-001 shared context extension](policies/PCMP-001_SHARED_CONTEXT_AND_POLICY_LOADING.md), [BPP-001](policies/BPP-001_BUSINESS_BEHAVIOUR_PRESERVATION_POLICY.md) and [TECP-001](policies/TASK_EXECUTION_COMPLETION_POLICY.md), in addition to all existing restrictions. Read-only discovery remains permitted. Use isolated task branches/worktrees, approved task scope and current reservation. Missing central admission, trusted context, necessary owner clarification or applicable required evidence blocks affected governed operations; never treat local metadata as authenticated authority.
+
+For all integration, synchronization and conflict resolution load [MSP-001](policies/MANDATORY_MERGE_SAFETY_POLICY.md), [IVP-001](policies/IVP-001_INDEPENDENT_VERIFICATION_POLICY.md), BPP and applicable ERP-REL before proceeding. Preserve both sides' business behavior and actual developer work. Independent review and authenticated human approval plus executed candidate tests are mandatory; do not use AI consensus or blanket conflict selection.
+
+These are proposed RC instructions pending independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [one implementation ledger](../../docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
+
 ## Gate semantics
 
 `quality-gate.ps1` supports `Baseline`, `PrePush`, `MergeCandidate`, and `Full`, plus `Auto`, `GovernanceOnly`, `ErpOnly`, `PosOnly`, and `CrossApp` scopes. ERP-only and POS-only gates do not require a companion. CrossApp and Full require both roots. Missing tools, roots, manifests, or release evidence are recorded as `BLOCKED`; a discovery listing is never an executed test. Evidence is stored in user-local governance data, keyed by repository identity and commit/worktree state.
