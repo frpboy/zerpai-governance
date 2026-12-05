@@ -28,10 +28,14 @@ function Invoke-GateCommand($Id,$Repo,$Command) {
  if($SimulateFailureCheck -eq $Id){Add-Check $Id 'FAIL' 'Simulated failure' 1;return}
  try {
   if($CommandTimeoutSeconds -le 0){throw 'Command timeout must be positive'}
-  $psi=New-Object System.Diagnostics.ProcessStartInfo; $psi.FileName='powershell'; $psi.Arguments='-NoProfile -Command "'+$Command+'; exit $LASTEXITCODE"'; $psi.WorkingDirectory=$Repo.Root; $psi.UseShellExecute=$false; $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
+  # Capture actual native exit codes and fail on PowerShell errors/missing commands.
+  # EncodedCommand also avoids nested quoting errors in fixed suite commands.
+  $body='$ErrorActionPreference=''Stop''; $global:LASTEXITCODE=0; try { '+$Command+'; $success=$?; $native=$LASTEXITCODE; if($native -ne 0){exit $native}; if(-not $success){exit 1}; exit 0 } catch [System.Management.Automation.CommandNotFoundException] { [Console]::Error.WriteLine($_.Exception.Message); exit 127 } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }'
+  $encoded=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($body))
+  $psi=New-Object System.Diagnostics.ProcessStartInfo; $psi.FileName='powershell'; $psi.Arguments='-NoProfile -NonInteractive -EncodedCommand '+$encoded; $psi.WorkingDirectory=$Repo.Root; $psi.UseShellExecute=$false; $psi.RedirectStandardOutput=$true; $psi.RedirectStandardError=$true
   $proc=New-Object System.Diagnostics.Process; $proc.StartInfo=$psi; [void]$proc.Start(); $out=$proc.StandardOutput.ReadToEndAsync(); $err=$proc.StandardError.ReadToEndAsync()
   if(-not $proc.WaitForExit($CommandTimeoutSeconds*1000)){& taskkill /T /F /PID $proc.Id 2>$null|Out-Null;Add-Check $Id 'BLOCKED' "Timed out after $CommandTimeoutSeconds seconds" 124;return}
-  $stdout=$out.Result; $stderr=$err.Result; if($stdout){Write-Output $stdout};if($stderr){Write-Output $stderr};$code=$proc.ExitCode;if($code -eq 0){Add-Check $Id 'PASS' $Command 0}else{Add-Check $Id 'FAIL' $Command $code}
+  $stdout=$out.Result; $stderr=$err.Result; if($stdout){Write-Output $stdout};if($stderr){Write-Output $stderr};$code=$proc.ExitCode;if($code -eq 0){Add-Check $Id 'PASS' $Command 0}elseif($code -eq 127){Add-Check $Id 'BLOCKED' 'Required executable not found' 127}else{Add-Check $Id 'FAIL' $Command $code}
  } catch {Add-Check $Id 'BLOCKED' $_.Exception.Message -1}
 }
 if($blockers.Count -eq 0) {
