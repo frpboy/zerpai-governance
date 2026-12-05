@@ -1,0 +1,7 @@
+# Cortex repository support — draft review candidate
+
+Exact Cortex repository identity in the PowerShell context/scope allowlist, registry client and server, and read-only reliability identity parser. Existing ERP/POS identities are unchanged. Source code for independent review; NOT an authenticated reservation, released skill or deployed registry. No authorization to merge, deploy or weaken registry requirements is conferred.
+
+Run Windows and Python fixtures in the existing advisory CI. For an accepted clean Cortex task checkout, use a Python 3.11+ environment outside the worktree with requirements-dev.txt installed. Preflight: scripts/preflight.ps1 -CortexRoot <root>. Local verification: scripts/quality-gate.ps1 -Mode Baseline -Scope CortexOnly -CortexRoot <root> -EnforceChangeScope -ChangeScopePath <approved-private-scope>. Registry-required mode still requires actual live binding. Local profile runs pytest and the existing demo; it does not certify candidates or releases. Hooks and release evidence are intentionally unchanged and need separate review.
+
+Before activation: obtain documented operator approval and independently verified registry principals; establish the private registry, review/test the change, reconcile installed alpha and local changes, approve release and activation, and obtain an actual Cortex reservation. No fixture identity is acceptable for real admission.

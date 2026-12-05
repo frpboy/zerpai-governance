@@ -7,6 +7,17 @@ $cases=@();function Check($Name,[scriptblock]$Action,[bool]$ExpectPass){try{& $A
 New-Item -ItemType Directory -Force $WorkRoot|Out-Null
 function Fixture([string]$Name){$p=Join-Path $WorkRoot $Name;New-Item -ItemType Directory -Force $p|Out-Null;git -C $p init -q;git -C $p config user.email test@example.invalid;git -C $p config user.name test;git -C $p remote add origin https://github.com/frpboy/zerpai-governance.git;Set-Content (Join-Path $p 'app.txt') 'base';git -C $p add .;git -C $p commit -qm initial;return $p}
 function Scope($Repo,[string[]]$Files){$s=Join-Path $WorkRoot ((Split-Path $Repo -Leaf)+'.json');& $init -RepoRoot $Repo -TaskId (Split-Path $Repo -Leaf) -RequestedOutcome test -AuthorizedFile $Files -ScopePath $s|Out-Null;return $s}
+# Exact Cortex identity; synthetic fixtures do not establish registry authority.
+. (Join-Path $skillRoot 'scripts\Governance.Common.ps1')
+foreach($remote in @('https://github.com/ZABNIX/ZABNIX-Cortex.git','git@github.com:ZABNIX/ZABNIX-Cortex','ssh://git@github.com/ZABNIX/ZABNIX-Cortex.git','https://github.com/ZABNIX/zerpai-new','https://github.com/ZABNIX/zerpaiposnew','https://github.com/frpboy/zerpai-governance')){
+ if(-not(Test-GovernanceAuthorizedRemote ([pscustomobject]@{Remote=$remote}))){throw "Expected authorized identity: $remote"}
+}
+foreach($remote in @('https://github.com/ZABNIX/ZABNIX-Cortex-copy','https://github.com/ZABNIX/other','https://github.com/other/ZABNIX-Cortex','https://github.com/ZABNIX/ZABNIX-Cortex/extra')){
+ if(Test-GovernanceAuthorizedRemote ([pscustomobject]@{Remote=$remote})){throw "Unexpected authorized identity: $remote"}
+}
+$r=Fixture 'cortex-authorized';git -C $r remote set-url origin https://github.com/ZABNIX/ZABNIX-Cortex.git
+$s=Scope $r @('app.txt');Add-Content (Join-Path $r 'app.txt') 'one';Check 'Cortex authorized modification' {& $validate -RepoRoot $r -ScopePath $s} $true
+Set-Content (Join-Path $r 'outside.txt') 'fixture';Check 'Cortex unauthorized modification' {& $validate -RepoRoot $r -ScopePath $s} $false
 $r=Fixture 'authorized';$s=Scope $r @('app.txt');Add-Content (Join-Path $r 'app.txt') 'one';Check 'authorized one-line modification' {& $validate -RepoRoot $r -ScopePath $s} $true
 git -C $r add app.txt;git -C $r commit -qm authorized;Check 'authorized committed change retains baseline' {& $validate -RepoRoot $r -ScopePath $s} $true
 Set-Content (Join-Path $r 'unapproved.txt') x;git -C $r add unapproved.txt;git -C $r commit -qm unauthorized;Check 'unauthorized committed change rejected' {& $validate -RepoRoot $r -ScopePath $s} $false

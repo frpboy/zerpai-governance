@@ -27,7 +27,7 @@ POLICIES = {
     "ERP-REL-001":"ENGINEERING_RELIABILITY_POLICY.md",
     "LCCP-001":"LEANCTX_COMPATIBILITY_POLICY.md",
 }
-REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)(?:\.git)?$",re.I)
+REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew|zabnix-cortex)|frpboy/zerpai-governance)(?:\.git)?$",re.I)
 
 
 def require(ok,message):
