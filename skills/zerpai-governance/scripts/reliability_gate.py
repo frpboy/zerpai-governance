@@ -21,14 +21,21 @@ class Blocked(Exception): pass
 def require(condition, message):
     if not condition: raise Blocked(message)
 
-def read_json(path):
+def parse_json(raw):
     def unique(pairs):
         result = {}
         for key, val in pairs:
             require(key not in result, f"Duplicate JSON key: {key}")
             result[key] = val
         return result
-    return json.loads(Path(path).read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique)
+
+def read_json(path):
+    return parse_json(Path(path).read_bytes())
+
+def read_json_snapshot(path):
+    raw=Path(path).read_bytes()
+    return parse_json(raw), "sha256:"+hashlib.sha256(raw).hexdigest()
 
 def sha256(path):
     h = hashlib.sha256()
@@ -123,7 +130,7 @@ def candidate_check(root, base, head, candidate, policy, approval=None):
             require(type(suite["playwrightMinimumTests"]) is int and suite["playwrightMinimumTests"]>0,f"Invalid browser minimum: {sid}")
         require(isinstance(suite.get("cwd"),str),f"Invalid suite cwd: {sid}")
         require(type(suite.get("timeoutSeconds")) is int and 0<suite["timeoutSeconds"]<=3600,f"Invalid timeout: {sid}")
-    return {"repository":identity,"base":base,"head":head,"candidate":candidate,"tree":actual,"changedPaths":impacted,"reviewPaths":sorted(review),"requiredSuites":sorted(required)}
+    return {"repository":identity,"base":base,"head":head,"candidate":candidate,"tree":actual,"changedPaths":impacted,"reviewPaths":sorted(review),"requiredSuites":sorted(required),"suiteMinimums":{sid:suites[sid].get("playwrightMinimumTests",1) for sid in sorted(required)}}
 
 def run_suites(root, policy, result):
     root=Path(root).resolve(); records=[]
@@ -217,8 +224,7 @@ def main(argv=None):
             require(not trusted or (args.trusted_config and args.trusted_attestation and args.trusted_binding and args.zmirs_bundle and args.zmirs_registry and not args.run_suites),"Trusted evidence requires all external inputs and no candidate suite execution")
             require(not args.run_suites or not any(os.environ.get(k) for k in ("ZMIRS_ATTESTATION_KEY_HEX","ZMIRS_TRUSTED_GITHUB_TOKEN","ZMIRS_REGISTRY_TOKEN","ZMIRS_REGISTRY_DSN")),"Privileged credentials must not be present during candidate execution")
             root,_=repo_identity(args.repo)
-            policy_path=external(root,args.policy); policy=read_json(policy_path)
-            policy_digest=sha256(policy_path)
+            policy,policy_digest=read_json_snapshot(external(root,args.policy))
             approval=read_json(external(root,args.approval)) if args.approval else None
             require(not args.run_suites or args.evidence,"Executed suites require an external evidence output")
             if args.evidence:
@@ -228,8 +234,9 @@ def main(argv=None):
             require(bool(args.zmirs_bundle)==bool(args.zmirs_registry),"Both ZMIRS shadow inputs are required")
             if args.zmirs_bundle:
                 from zmirs_checks import validate_candidate
-                result["zmirs"]=validate_candidate(root,result,policy_digest,
-                    read_json(external(root,args.zmirs_bundle)),read_json(external(root,args.zmirs_registry)),git)
+                bundle=read_json(external(root,args.zmirs_bundle))
+                registry,registry_digest=read_json_snapshot(external(root,args.zmirs_registry))
+                result["zmirs"]=validate_candidate(root,result,policy_digest,bundle,registry,git)
             if args.run_suites:
                 result["executedSuites"]=run_suites(root,policy,result)
                 result["status"]="CONFIGURED_SUITES_PASS"
@@ -238,7 +245,6 @@ def main(argv=None):
             if trusted:
                 from registry_client import request
                 binding=read_json(external(root,args.trusted_binding))
-                bundle=read_json(external(root,args.zmirs_bundle))
                 task=bundle["task"]
                 def current_reservation():
                     live=request(binding)
@@ -246,9 +252,7 @@ def main(argv=None):
                     require(all(task.get(k)==v for k,v in live["scope"].items()),"Candidate scope differs from live approved scope")
                 current_reservation()
                 from trusted_candidate import verify, GitHub
-                registry_path=external(root,args.zmirs_registry)
-                result["trustedEvidence"]=verify(root,result,policy_digest,sha256(registry_path),
-                    read_json(registry_path),bundle,
+                result["trustedEvidence"]=verify(root,result,policy_digest,registry_digest,registry,bundle,
                     read_json(external(root,args.trusted_config)),read_json(external(root,args.trusted_attestation)),
                     bytes.fromhex(os.environ["ZMIRS_ATTESTATION_KEY_HEX"]),GitHub(os.environ["ZMIRS_TRUSTED_GITHUB_TOKEN"]),git)
                 current_reservation()

@@ -16,6 +16,16 @@ class RegistryCatalogue(unittest.TestCase):
         self.assertEqual(data["records"]["REG-001"]["historicalStatus"],"IMPLEMENTED")
         self.assertEqual(data["revision"],catalogue()["revision"])
 
+    def test_alternate_source_provenance(self):
+        original=json.loads(REGISTRY.read_text(encoding="utf-8"))
+        original["regressions"][0]["title"]="alternate fixture"
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"registry.json"
+            path.write_text(json.dumps(original),encoding="utf-8")
+            record=catalogue(path)["records"]["REG-001"]
+            self.assertEqual(record["source"]["path"],str(path.resolve()))
+            self.assertEqual(record["title"],"alternate fixture")
+
     def test_missing_historical_id(self):
         original=json.loads(REGISTRY.read_text(encoding="utf-8"))
         original["regressions"].pop()

@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference='Stop'
 $repo=Resolve-GovernanceRepo $RepoRoot 'Repository'
 if(-not $RegistryBindingPath){$RegistryBindingPath=$env:ZERPAI_ZMIRS_BINDING_PATH}
+if($RegistryBindingPath){$RegistryBindingPath=(Resolve-Path -LiteralPath $RegistryBindingPath -ErrorAction Stop).Path}
 if($env:ZERPAI_ZMIRS_REQUIRE_REGISTRY -eq '1' -and -not $RegistryBindingPath){throw 'BLOCKED: current ZMIRS registry binding required'}
 if($RegistryBindingPath -and $repo.DirtyCount -ne 0){throw 'BLOCKED: registry-bound scope requires isolated clean starting worktree'}
 if(-not (Test-GovernanceAuthorizedRemote $repo)){throw 'BLOCKED: repository remote is not authorized for ZERPAI governance'}

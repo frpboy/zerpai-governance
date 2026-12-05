@@ -94,10 +94,12 @@ def inspect_scope(root,scope,binding,response):
     untracked=file_paths(root,"ls-files","--others","--exclude-standard","-z")
     # Check the index separately; staged work that is not in the working tree
     # must not escape authorization. Do not silently certify hidden staged content.
-    staged=file_paths(root,"diff","--cached","--name-only","-z",base,"--")
-    unstaged=file_paths(root,"diff","--name-only","-z")
+    staged=file_paths(root,"diff","--cached","--no-renames","--name-only","-z","HEAD","--")
+    indexed=file_paths(root,"diff","--cached","--no-renames","--name-only","-z",base,"--")
+    unstaged=file_paths(root,"diff","--no-renames","--name-only","-z")
     require(not (staged & (unstaged | untracked)),"Divergent index and worktree require reconciliation")
-    require(staged <= changed,"Staged changes hidden by worktree")
+    require(not (indexed & untracked),"Baseline index deletion and untracked recreation require reconciliation")
+    require(indexed <= changed,"Staged changes hidden by worktree")
     changed |= untracked
     require(not any(fnmatch.fnmatchcase(p.casefold(),pattern.casefold()) for p in changed for pattern in approved["exclusions"]),"Explicitly excluded changed path")
     require(all(path_ok(p) for p in changed|set(paths)),"Unsafe path")
@@ -114,12 +116,14 @@ def inspect_scope(root,scope,binding,response):
         if path in untracked:
             return git(root,"diff","--no-index","--no-ext-diff","--no-textconv","--unified=0","--",os.devnull,str(root/path),allowed=(0,1))
         return git(root,"diff","--no-renames","--no-ext-diff","--no-textconv","--unified=0",base,"--",":(literal)"+path)
-    measured,signals=measure_changes(sorted(changed),paths,base,approved["budget"],diff_for)
-    # Bind relevant worktree/index content without sharing raw patches or secrets.
+    # Hash exactly the bytes measured by the validator, without storing raw patches.
     digest=hashlib.sha256()
     digest.update(head.encode())
-    for p in sorted(changed):
-        digest.update(p.encode()+b"\0"+hashlib.sha256(diff_for(p)).digest())
+    def measured_diff(path):
+        raw=diff_for(path)
+        digest.update(path.encode()+b"\0"+hashlib.sha256(raw).digest())
+        return raw
+    measured,signals=measure_changes(sorted(changed),paths,base,approved["budget"],measured_diff)
     policy_dir=Path(__file__).resolve().parents[1]/"policies"
     policy_hashes={k:hashlib.sha256((policy_dir/v).read_bytes()).hexdigest() for k,v in POLICIES.items()}
     policy_hashes["SKILL"]=hashlib.sha256((policy_dir.parent/"SKILL.md").read_bytes()).hexdigest()

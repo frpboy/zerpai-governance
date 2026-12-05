@@ -123,9 +123,11 @@ def verify(root,result,policy_digest,registry_digest,registry,bundle,config,enve
         need(row.get("definitionDigest")==actual and row.get("status")=="PASS" and row.get("skipped") is False and row.get("flaky") is False and isinstance(row.get("outputReference"),str) and bool(row["outputReference"].strip()) and type(row.get("assertions")) is int and row["assertions"]>0,"Invalid signed named-test result: "+name)
     suites=signed.get("suites")
     need(isinstance(suites,dict) and set(result["requiredSuites"])<=set(suites),"Required suites missing from attestation")
+    minimums=result.get("suiteMinimums")
+    need(isinstance(minimums,dict) and set(minimums)==set(result["requiredSuites"]) and all(type(n) is int and n>0 for n in minimums.values()),"Invalid or missing trusted suite minimums")
     for name in result["requiredSuites"]:
         row=suites[name]
-        need(row.get("exitCode")==0 and type(row.get("executed")) is int and row["executed"]>0 and all(type(row.get(x)) is int and row[x]==0 for x in ("failed","skipped","flaky")),"Failed or incomplete suite: "+name)
+        need(row.get("exitCode")==0 and type(row.get("executed")) is int and row["executed"]>=minimums[name] and all(type(row.get(x)) is int and row[x]==0 for x in ("failed","skipped","flaky")),"Failed or incomplete suite: "+name)
     # Only reviewed identities from trusted configuration count; AI/bot output is not approval.
     author=pr["user"]["id"]
     reviews=github.get(api+"/pulls/"+str(number)+"/reviews?per_page=100")

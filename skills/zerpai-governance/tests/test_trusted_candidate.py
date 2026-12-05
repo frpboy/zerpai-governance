@@ -12,7 +12,7 @@ class TrustedEvidence(unittest.TestCase):
     def setUp(self):
         self.key=b"x"*32
         self.clock=datetime(2026,12,5,8,0,tzinfo=timezone.utc)
-        self.result=dict(repository="ZABNIX/zerpai-new",base="b",head="h",candidate="c",tree="t",reviewPaths=["protected"],requiredSuites=["suite"],zmirs={"namedTests":["test"]})
+        self.result=dict(repository="ZABNIX/zerpai-new",base="b",head="h",candidate="c",tree="t",reviewPaths=["protected"],requiredSuites=["suite"],suiteMinimums={"suite":1},zmirs={"namedTests":["test"]})
         self.task=dict(taskId="T",scopeRevision="1",risk="HIGH")
         self.registry={"revision":"reg"}
         self.definition=digest(b"assert")
@@ -79,6 +79,17 @@ class TrustedEvidence(unittest.TestCase):
     def test_no_technical_approval(self):
         self.reviews.pop()
         with self.assertRaisesRegex(InvalidEvidence,"technical approval"):self.call()
+
+    def test_suite_minimum(self):
+        self.result["suiteMinimums"]["suite"]=10
+        self.signed["suites"]["suite"]["executed"]=9
+        with self.assertRaisesRegex(InvalidEvidence,"incomplete suite"):self.call()
+        self.signed["suites"]["suite"]["executed"]=10
+        self.assertFalse(self.call()["mergeAuthorized"])
+
+    def test_missing_minimums(self):
+        del self.result["suiteMinimums"]
+        with self.assertRaisesRegex(InvalidEvidence,"suite minimums"):self.call()
 
     def test_skipped(self):
         self.signed["tests"]["test"]["skipped"]=True

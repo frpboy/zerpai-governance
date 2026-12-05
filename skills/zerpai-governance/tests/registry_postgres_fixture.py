@@ -8,9 +8,22 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
+from urllib.parse import urlsplit
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 from registry_service import Registry, Principal, Denied, canonical, auth
+
+
+def fixture_dsn(value):
+    endpoint=urlsplit(value)
+    if (endpoint.scheme!="postgresql" or endpoint.query or endpoint.fragment or
+        endpoint.hostname!="127.0.0.1" or endpoint.path!="/zmirs_fixture" or
+        endpoint.username!="zmirs_fixture" or endpoint.port!=5432):
+        raise RuntimeError("Only the dedicated loopback fixture database is allowed")
+    # libpq environment defaults can override connection routing or session behavior.
+    if any(k.upper().startswith("PG") for k in os.environ):
+        raise RuntimeError("Unexpected libpq environment in destructive fixture")
+    return value
 
 
 class RegistryFixture(unittest.TestCase):
@@ -19,14 +32,10 @@ class RegistryFixture(unittest.TestCase):
         if os.environ.get("ZMIRS_DISPOSABLE_FIXTURE") != "1":
             raise RuntimeError("Explicit disposable fixture authorization required")
         cls.key = b"fixture-closure-key-only-32-bytes!"
-        cls.registry = Registry(os.environ["ZMIRS_REGISTRY_DSN"],60,cls.key)
-        from urllib.parse import urlsplit
-        endpoint = urlsplit(os.environ["ZMIRS_REGISTRY_DSN"])
-        if endpoint.hostname not in ("127.0.0.1", "localhost") or endpoint.path != "/zmirs_fixture" or endpoint.username != "zmirs_fixture":
-            raise RuntimeError("Only the dedicated loopback fixture database is allowed")
+        cls.registry = Registry(fixture_dsn(os.environ["ZMIRS_REGISTRY_DSN"]),60,cls.key)
         with cls.registry.connect() as conn:
-            identity = conn.execute("SELECT current_database() AS db,current_user AS usr").fetchone()
-            if identity != {"db":"zmirs_fixture","usr":"zmirs_fixture"}:
+            identity = conn.execute("SELECT current_database() AS db,current_user AS usr,inet_server_port() AS port").fetchone()
+            if identity != {"db":"zmirs_fixture","usr":"zmirs_fixture","port":5432}:
                 raise RuntimeError("Unexpected fixture database identity")
         cls.registry.initialize()
 
@@ -135,6 +144,18 @@ class RegistryFixture(unittest.TestCase):
         config=[dict(id="dev",role="developer",personId="person-dev",tokenSha256=hashlib.sha256(b"fixture-token").hexdigest())]
         self.assertEqual(auth(config,"Bearer fixture-token"),self.dev)
         with self.assertRaises(Denied): auth(config,"Bearer wrong")
+
+
+class FixtureTargetGuard(unittest.TestCase):
+    def test_reject_routing_overrides(self):
+        from unittest.mock import patch
+        safe="postgresql://zmirs_fixture:fixture@127.0.0.1:5432/zmirs_fixture"
+        with patch.dict(os.environ,{},clear=True):
+            self.assertEqual(fixture_dsn(safe),safe)
+            for dsn in (safe+"?host=other-host",safe+"?hostaddr=192.0.2.1",safe+"#fragment",safe.replace("127.0.0.1","example.invalid"),safe.replace(":5432",":5433")):
+                with self.assertRaises(RuntimeError):fixture_dsn(dsn)
+            os.environ["PGHOSTADDR"]="192.0.2.1"
+            with self.assertRaises(RuntimeError):fixture_dsn(safe)
 
 
 if __name__=="__main__": unittest.main()

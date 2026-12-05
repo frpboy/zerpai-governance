@@ -73,4 +73,15 @@ try {
  if([Convert]::ToBase64String([IO.File]::ReadAllBytes($s)) -ne [Convert]::ToBase64String($original)){throw 'Scope record overwritten'}
  $script:cases+=[pscustomobject]@{case='atomic scope initialization';passed=$true}
 } finally {Remove-Job -Job $j1,$j2 -Force}
+$r=Fixture 'relative-registry-binding';$s=Join-Path $WorkRoot 'relative-registry-binding.json'
+$binding=Join-Path $WorkRoot 'relative-binding.json';Set-Content -LiteralPath $binding '{}'
+# Only test path resolution/persistence here; the Python suite tests registry inspection.
+function python { $global:LASTEXITCODE=0 }
+Push-Location $WorkRoot
+try{
+ & $init -RepoRoot $r -TaskId 'relative' -RequestedOutcome 'fixture' -AuthorizedFile 'app.txt' -ScopePath $s -RegistryBindingPath 'relative-binding.json'|Out-Null
+ $record=Get-Content -Raw -LiteralPath $s|ConvertFrom-Json
+ if($record.registryBindingPath -ne (Resolve-Path -LiteralPath $binding).Path){throw 'Registry binding was not resolved to an absolute path'}
+ $script:cases+=[pscustomobject]@{case='absolute registry binding path';passed=$true}
+}finally{Pop-Location;Remove-Item Function:python}
 $cases|Format-Table -AutoSize;if(@($cases|Where-Object {-not $_.passed}).Count){exit 1};exit 0

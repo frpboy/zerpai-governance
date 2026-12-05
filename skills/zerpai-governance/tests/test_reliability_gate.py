@@ -25,6 +25,20 @@ class GitFixture(unittest.TestCase):
     def save(self,msg): self.git('add','-A'); self.git('commit','-m',msg); return self.git('rev-parse','HEAD')
     def check(self,approval=None): return gate.candidate_check(self.root,self.base,self.head,self.candidate,self.policy,approval)
     def test_clean_combined_candidate(self): self.assertEqual(self.check()['changedPaths'],['app.txt'])
+    def test_policy_suite_minimum(self):
+        self.policy["suites"]["smoke"]["playwrightMinimumTests"]=10
+        self.assertEqual(self.check()["suiteMinimums"],{"smoke":10})
+
+    def test_json_snapshot_reads_once(self):
+        import hashlib
+        from unittest.mock import patch
+        raw=b'{"revision":"original"}'
+        with patch.object(Path,"read_bytes",side_effect=[raw,AssertionError("reread")]) as reader:
+            data,digest=gate.read_json_snapshot(Path(self.tmp.name)/"registry.json")
+        self.assertEqual(data,{"revision":"original"})
+        self.assertEqual(digest,"sha256:"+hashlib.sha256(raw).hexdigest())
+        self.assertEqual(reader.call_count,1)
+
     def test_stale_base(self):
         self.base=self.git('rev-parse',self.base+'^')
         with self.assertRaises(gate.Blocked): self.check()

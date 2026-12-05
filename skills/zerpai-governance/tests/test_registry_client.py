@@ -68,6 +68,31 @@ class RealGitScope(unittest.TestCase):
         (self.root/"a.ts").write_text("one\ntwo\nthree\n",encoding="utf-8")
         with self.assertRaisesRegex(InvalidEvidence,"Divergent"):self.check()
 
+    def test_committed_then_unstaged_edit(self):
+        (self.root/"a.ts").write_text("one\ncommitted\nthree\n",encoding="utf-8")
+        self.run_git("add","a.ts");self.run_git("commit","-qm","task edit")
+        (self.root/"a.ts").write_text("one\nsecond edit\nthree\n",encoding="utf-8")
+        self.assertEqual(self.check()["measured"]["addedLines"],1)
+
+    def test_fingerprint_uses_measured_bytes(self):
+        from unittest.mock import patch
+        import registry_client
+        (self.root/"a.ts").write_text("one\nchanged\nthree\n",encoding="utf-8")
+        head=self.run_git("rev-parse","HEAD").strip()
+        raw=registry_client.git(self.root,"diff","--no-renames","--no-ext-diff","--no-textconv","--unified=0",self.base,"--",":(literal)a.ts")
+        original=registry_client.git
+        calls=[]
+        def counted(root,*args,**kwargs):
+            if "--unified=0" in args:
+                calls.append(args)
+                if len(calls)>1:raise AssertionError("patch reread")
+            return original(root,*args,**kwargs)
+        with patch("registry_client.git",side_effect=counted):
+            result=self.check()
+        expected=hashlib.sha256(head.encode()+b"a.ts\0"+hashlib.sha256(raw).digest()).hexdigest()
+        self.assertEqual(result["worktreeFingerprint"],expected)
+        self.assertEqual(len(calls),1)
+
     def test_ignored_approval_blocked(self):
         self.scope["authorizedFiles"].append("ignored.txt")
         self.approved["paths"]["ignored.txt"]=dict(base=self.base,operations=["ADD"],regions=[[0,0]])

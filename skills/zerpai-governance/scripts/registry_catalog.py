@@ -26,7 +26,9 @@ INVARIANTS={
 
 
 def catalogue(path=REGISTRY):
-    raw=Path(path).read_bytes()
+    path=Path(path).resolve(strict=True)
+    raw=path.read_bytes()
+    source_path=path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
     source=json.loads(raw)
     expected={f"REG-{i:03}" for i in range(1,23)}
     rows=source["regressions"]
@@ -41,7 +43,7 @@ def catalogue(path=REGISTRY):
                       "historicalStatus":item["status"],"historicalTestPath":item["testPath"],
                       "status":"DISCOVERED" if item["testPath"] else "COVERAGE_MISSING",
                       "testStatus":"NOT_RUN","requiredTests":[],"owner":None,
-                      "source":{"path":"references/erp/scripts-regression-registry.json","id":rid}}
+                      "source":{"path":source_path,"id":rid}}
     for rid,rule in INVARIANTS.items():
         records[rid]={"kind":"INV","rule":rule,"status":"PROPOSED","testStatus":"NOT_RUN",
                       "owner":None,"requiredTests":[],"source":{"policy":"BPP-001"},
