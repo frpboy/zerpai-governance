@@ -60,6 +60,13 @@ class RegistryFixture(unittest.TestCase):
     def approve(self,id,proposal,key=None):
         return self.act(self.review,"approve",id,proposal["revision"],key or "a"+id,evidence=proposal["scopeDigest"])
 
+    def test_cortex_scope_repository(self):
+        scope=self.scope("cortex/api.py")
+        scope["repository"]="ZABNIX/ZABNIX-Cortex"
+        scope["resources"]=["file/ZABNIX/ZABNIX-Cortex/cortex/api.py"]
+        proposal=self.act(self.dev,"propose","Cortex",0,"cortex-propose",scope=scope)
+        self.assertEqual(self.approve("Cortex",proposal)["status"],"RESERVED")
+
     def test_parallel_incompatible(self):
         p1=self.propose("A","a.ts");p2=self.propose("B","A.ts")
         barrier=Barrier(2)

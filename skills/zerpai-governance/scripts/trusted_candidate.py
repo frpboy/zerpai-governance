@@ -84,7 +84,7 @@ def verify(root,result,policy_digest,registry_digest,registry,bundle,config,enve
     run_id=signed.get("runId")
     need(type(number) is int and number>0 and type(run_id) is int and run_id>0,"Invalid PR or CI run ID")
     repo=result["repository"]
-    need(re.fullmatch(r"(?:ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)",repo,re.I),"Unapproved repository")
+    need(re.fullmatch(r"(?:ZABNIX/(?:zerpai-new|zerpaiposnew|zabnix-cortex)|frpboy/zerpai-governance)",repo,re.I),"Unapproved repository")
     api="/repos/"+repo
     pr=github.get(api+"/pulls/"+str(number))
     base_ref=config.get("targetBranch")

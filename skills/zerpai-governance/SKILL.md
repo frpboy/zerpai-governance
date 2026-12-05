@@ -34,6 +34,10 @@ For all integration, synchronization and conflict resolution load [MSP-001](poli
 
 These are alpha instructions pending final independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [ATCP reference service and scope binding](REGISTRY_GUIDE.md). Registry-bound local scope checks require a live private service and fail closed when unavailable. They do not replace independent candidate verification or a trusted host mediator. See [one implementation ledger](https://github.com/frpboy/zerpai-governance/blob/main/docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
 
+## Cortex integration (preview)
+
+The exact Cortex repository is supported for generic identity, PCMP, scope and ATCP validation. ERP/POS application gates retain their separate identities. Cortex observations are untrusted engineering memory, not a second reservation authority. See [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md) for optional read-only context retrieval. Keep the existing developer-selected log, local evidence, independent ATCP reservations and candidate reviews. No native IDE host mediation or live identity exchange is installed.
+
 ## Gate semantics
 
 `quality-gate.ps1` supports `Baseline`, `PrePush`, `MergeCandidate`, and `Full`, plus `Auto`, `GovernanceOnly`, `ErpOnly`, `PosOnly`, and `CrossApp` scopes. ERP-only and POS-only gates do not require a companion. CrossApp and Full require both roots. Missing tools, roots, manifests, or release evidence are recorded as `BLOCKED`; a discovery listing is never an executed test. Evidence is stored in user-local governance data, keyed by repository identity and commit/worktree state.

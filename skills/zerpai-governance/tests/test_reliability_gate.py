@@ -98,6 +98,15 @@ class GitFixture(unittest.TestCase):
         self.git('remote','set-url','origin','https://github.com/frpboy/zerpai-governance.git')
         self.assertEqual(gate.repo_identity(self.root)[1],'frpboy/zerpai-governance')
 
+    def test_cortex_repository_identity(self):
+        for remote in ("https://github.com/ZABNIX/ZABNIX-Cortex.git",
+                       "git@github.com:ZABNIX/ZABNIX-Cortex.git",
+                       "ssh://git@github.com/ZABNIX/ZABNIX-Cortex"):
+            self.git("remote","set-url","origin",remote)
+            self.assertEqual(gate.repo_identity(self.root)[1],"ZABNIX/ZABNIX-Cortex")
+        self.git("remote","set-url","origin","https://github.com/ZABNIX/ZABNIX-Cortex-copy.git")
+        with self.assertRaises(gate.Blocked):gate.repo_identity(self.root)
+
     def test_wrong_remote(self):
         self.git('remote','set-url','origin','https://github.com/other/repo.git')
         with self.assertRaises(gate.Blocked): self.check()

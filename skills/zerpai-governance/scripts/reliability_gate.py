@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 VERSION = "0.6.0-rc1"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)(?:\.git)?$", re.I)
+REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew|zabnix-cortex)|frpboy/zerpai-governance)(?:\.git)?$", re.I)
 class Blocked(Exception): pass
 
 def require(condition, message):
@@ -66,7 +66,7 @@ def repo_identity(root):
     require(match, "Unauthorized repository origin")
     require(gtext(root,"rev-parse","--is-shallow-repository")=="false", "Full Git history required")
     identity=match.group(1).lower()
-    return root, ("ZABNIX/"+identity.split("/",1)[1] if identity.startswith("zabnix/") else identity)
+    return root, ("ZABNIX/ZABNIX-Cortex" if identity=="zabnix/zabnix-cortex" else "ZABNIX/"+identity.split("/",1)[1] if identity.startswith("zabnix/") else identity)
 
 def clean(root, candidate):
     require(gtext(root,"rev-parse","HEAD")==candidate, "Checkout is not the candidate SHA")

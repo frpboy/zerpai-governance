@@ -84,4 +84,15 @@ try{
  if($record.registryBindingPath -ne (Resolve-Path -LiteralPath $binding).Path){throw 'Registry binding was not resolved to an absolute path'}
  $script:cases+=[pscustomobject]@{case='absolute registry binding path';passed=$true}
 }finally{Pop-Location;Remove-Item Function:python}
+$r=Fixture 'cortex-identity';git -C $r remote set-url origin https://github.com/ZABNIX/ZABNIX-Cortex.git
+$s=Scope $r @('app.txt')
+Check 'Cortex exact scope repository identity' {& $validate -RepoRoot $r -ScopePath $s} $true
+$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'cortex-context-data'
+try{
+ $context=(& (Join-Path $skillRoot 'scripts/project-context.ps1') -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Json)
+ if($context.remote -ne 'https://github.com/ZABNIX/ZABNIX-Cortex.git' -or -not $context.logConfirmationRequired){throw 'Cortex context identity invalid'}
+ $script:cases+=[pscustomobject]@{case='Cortex PCMP discovery';passed=$true}
+}finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
+git -C $r remote set-url origin https://github.com/ZABNIX/ZABNIX-Cortex-copy.git
+Check 'Cortex lookalike denied' {& $init -RepoRoot $r -TaskId fake -RequestedOutcome fake -AuthorizedFile app.txt -ScopePath (Join-Path $WorkRoot 'cortex-lookalike.json')} $false
 $cases|Format-Table -AutoSize;if(@($cases|Where-Object {-not $_.passed}).Count){exit 1};exit 0
