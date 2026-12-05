@@ -205,6 +205,7 @@ def main(argv=None):
     c=sub.add_parser("candidate")
     for key in ("repo","base","head","candidate","policy"): c.add_argument("--"+key,required=True)
     c.add_argument("--approval"); c.add_argument("--run-suites",action="store_true"); c.add_argument("--evidence")
+    c.add_argument("--zmirs-bundle"); c.add_argument("--zmirs-registry")
     r=sub.add_parser("release")
     for key in ("staging","requested","frontend","backend-digest","applied-ledger","migration-dir"): r.add_argument("--"+key,required=True)
     args=parser.parse_args(argv)
@@ -219,9 +220,16 @@ def main(argv=None):
                 out=external(root,args.evidence); require(not out.exists(),"Evidence path already exists")
             result=candidate_check(root,args.base,args.head,args.candidate,policy,approval)
             result.update(version=VERSION,policyDigest=policy_digest,timestamp=datetime.now(timezone.utc).isoformat(),status="STRUCTURAL_PASS_NOT_TESTED")
+            require(bool(args.zmirs_bundle)==bool(args.zmirs_registry),"Both ZMIRS shadow inputs are required")
+            if args.zmirs_bundle:
+                from zmirs_checks import validate_candidate
+                result["zmirs"]=validate_candidate(root,result,policy_digest,
+                    read_json(external(root,args.zmirs_bundle)),read_json(external(root,args.zmirs_registry)),git)
             if args.run_suites:
                 result["executedSuites"]=run_suites(root,policy,result)
                 result["status"]="CONFIGURED_SUITES_PASS"
+            if args.zmirs_bundle:
+                result["status"]="ZMIRS_SHADOW_NOT_CERTIFIED"
             if args.evidence: evidence_file(root,args.evidence,result)
         else:
             result=release_check(read_json(args.staging),read_json(args.requested),args.frontend,args.backend_digest,read_json(args.applied_ledger),args.migration_dir)

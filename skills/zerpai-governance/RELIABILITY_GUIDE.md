@@ -2,6 +2,10 @@
 
 Prerequisites: Python 3.10+, Git 2.38+, full history, isolated clean exact merge commit, centrally reviewed policy. No dependencies beyond standard library. Existing PowerShell scripts remain unchanged. On Windows use `py -3` or a verified Python executable; the example application suite commands target Linux CI and need platform-specific executable resolution if used on Windows. Test the original PowerShell acceptance suite on a Windows host before shipping.
 
+## ZMIRS shadow integration
+
+Follow [MSP-001](policies/MANDATORY_MERGE_SAFETY_POLICY.md), [IVP-001](policies/IVP-001_INDEPENDENT_VERIFICATION_POLICY.md), [BPP-001](policies/BPP-001_BUSINESS_BEHAVIOUR_PRESERVATION_POLICY.md) and [ATCP-001](policies/ATCP-001_TASK_COORDINATION_AND_PREFLIGHT.md). The existing exact automatic-tree candidate guard is unchanged. Optional candidate arguments --zmirs-bundle and --zmirs-registry must be supplied together as external JSON files. These run additional structural checks only. Even an advisory result cannot certify real tests, authentic approvals, current remote base, atomic reservation, semantic preservation or merge eligibility. Review actual failures with the task owner. No rollout or stable release is authorized.
+
 ## Structural candidate gate
 
 Run from the installed skill or a separately checked out trusted governance commit. The caller must obtain BASE/HEAD/CANDIDATE from the authoritative GitHub event/API and verify they are current before merging. Do not derive the target from stale local state. Shell variables below are examples, not fixed revisions.
