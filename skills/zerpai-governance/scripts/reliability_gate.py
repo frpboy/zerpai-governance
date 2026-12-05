@@ -38,7 +38,7 @@ def sha256(path):
 
 def git(root, *args, allowed=(0,)):
     # Do not inherit ambient Git overrides from an agent's session.
-    env = {k:v for k,v in os.environ.items() if not k.startswith("GIT_")}
+    env = {k:v for k,v in os.environ.items() if not k.startswith(("GIT_","ZMIRS_"))}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_REPLACE_OBJECTS="1", GIT_TERMINAL_PROMPT="0")
     proc = subprocess.run(["git", "-C", str(root), *args], env=env,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
@@ -206,11 +206,15 @@ def main(argv=None):
     for key in ("repo","base","head","candidate","policy"): c.add_argument("--"+key,required=True)
     c.add_argument("--approval"); c.add_argument("--run-suites",action="store_true"); c.add_argument("--evidence")
     c.add_argument("--zmirs-bundle"); c.add_argument("--zmirs-registry")
+    c.add_argument("--trusted-config"); c.add_argument("--trusted-attestation"); c.add_argument("--trusted-binding")
     r=sub.add_parser("release")
     for key in ("staging","requested","frontend","backend-digest","applied-ledger","migration-dir"): r.add_argument("--"+key,required=True)
     args=parser.parse_args(argv)
     try:
         if args.cmd=="candidate":
+            trusted=bool(args.trusted_config or args.trusted_attestation or args.trusted_binding)
+            require(not trusted or (args.trusted_config and args.trusted_attestation and args.trusted_binding and args.zmirs_bundle and args.zmirs_registry and not args.run_suites),"Trusted evidence requires all external inputs and no candidate suite execution")
+            require(not args.run_suites or not any(os.environ.get(k) for k in ("ZMIRS_ATTESTATION_KEY_HEX","ZMIRS_TRUSTED_GITHUB_TOKEN","ZMIRS_REGISTRY_TOKEN","ZMIRS_REGISTRY_DSN")),"Privileged credentials must not be present during candidate execution")
             root,_=repo_identity(args.repo)
             policy_path=external(root,args.policy); policy=read_json(policy_path)
             policy_digest=sha256(policy_path)
@@ -230,6 +234,24 @@ def main(argv=None):
                 result["status"]="CONFIGURED_SUITES_PASS"
             if args.zmirs_bundle:
                 result["status"]="ZMIRS_SHADOW_NOT_CERTIFIED"
+            if trusted:
+                from registry_client import request
+                binding=read_json(external(root,args.trusted_binding))
+                bundle=read_json(external(root,args.zmirs_bundle))
+                task=bundle["task"]
+                def current_reservation():
+                    live=request(binding)
+                    require(task["taskId"]==binding["taskId"] and task["scopeRevision"]==str(binding["revision"]) and task["reservationToken"]==binding["fence"] and live["owner"]==task["owner"],"Current task reservation does not match candidate")
+                    require(all(task.get(k)==v for k,v in live["scope"].items()),"Candidate scope differs from live approved scope")
+                current_reservation()
+                from trusted_candidate import verify, GitHub
+                registry_path=external(root,args.zmirs_registry)
+                result["trustedEvidence"]=verify(root,result,policy_digest,sha256(registry_path),
+                    read_json(registry_path),bundle,
+                    read_json(external(root,args.trusted_config)),read_json(external(root,args.trusted_attestation)),
+                    bytes.fromhex(os.environ["ZMIRS_ATTESTATION_KEY_HEX"]),GitHub(os.environ["ZMIRS_TRUSTED_GITHUB_TOKEN"]),git)
+                current_reservation()
+                result["status"]="TRUSTED_EVIDENCE_MATCH_NOT_MERGE_AUTHORIZATION"
             if args.evidence: evidence_file(root,args.evidence,result)
         else:
             result=release_check(read_json(args.staging),read_json(args.requested),args.frontend,args.backend_digest,read_json(args.applied_ledger),args.migration_dir)

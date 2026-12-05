@@ -2,6 +2,7 @@
 Local checks are post-diff/advisory prevention, not a trusted host mediator.
 """
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -42,6 +43,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def request(binding,action="check"):
     require(isinstance(binding,dict) and set(binding)=={"taskId","revision","fence","url"}, "Invalid reservation binding")
+    require(os.environ.get("ZMIRS_REGISTRY_URL") == binding["url"], "Registry endpoint does not match independently configured authority")
     endpoint = urlsplit(binding["url"])
     require(endpoint.scheme=="https" and endpoint.hostname and not endpoint.username and not endpoint.password and not endpoint.query and not endpoint.fragment and endpoint.path=="/v1/action","Private HTTPS registry endpoint required")
     require(type(binding["revision"]) is int and binding["revision"]>0 and isinstance(binding["fence"],str) and bool(re.fullmatch(r"[a-f0-9]{64}",binding["fence"])),"Invalid fencing binding")
@@ -97,6 +99,7 @@ def inspect_scope(root,scope,binding,response):
     require(not (staged & unstaged),"Divergent index and worktree require reconciliation")
     require(staged <= changed,"Staged changes hidden by worktree")
     changed |= untracked
+    require(not any(fnmatch.fnmatchcase(p.casefold(),pattern.casefold()) for p in changed for pattern in approved["exclusions"]),"Explicitly excluded changed path")
     require(all(path_ok(p) for p in changed|set(paths)),"Unsafe path")
     require(len({p.casefold() for p in changed})==len(changed),"Case-colliding changed paths")
     for p in changed|set(paths):
