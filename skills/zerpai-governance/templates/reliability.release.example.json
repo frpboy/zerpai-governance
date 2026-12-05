@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "repository": "ZABNIX/zerpai-new",
+  "environment": "staging",
+  "certification": "PASS",
+  "commit": "<full source commit SHA>",
+  "releaseId": "<immutable release ID>",
+  "frontendBundleDigest": "sha256:<64 lowercase hex>",
+  "backendImageDigest": "sha256:<64 lowercase hex>",
+  "governancePolicyDigest": "sha256:<64 lowercase hex>",
+  "migrations": [{"id": "20261204_001_example", "digest": "sha256:<64 lowercase hex>"}]
+}

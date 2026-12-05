@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "repository": "ZABNIX/zerpai-new",
+  "protectedPaths": [".github/*", "scripts/*", "lib/shared/*", "lib/core/*", "backend/src/*", "*migration*", "*schema*", "*lock*", "*package.json", "pubspec.yaml", "playwright.config.*", "AGENTS.md", "GEMINI.md", "CLAUDE.md"],
+  "testPaths": ["test/*", "tests/*", "*.spec.ts", "*_test.dart", "backend/test/*"],
+  "alwaysSuites": ["backend-build", "backend-unit", "flutter-analyze", "flutter-test", "browser"],
+  "impactRules": [{"paths": ["*"], "suites": ["backend-build", "backend-unit", "flutter-analyze", "flutter-test", "browser"]}],
+  "suites": {
+    "backend-build": {"argv": ["npm", "run", "build"], "cwd": "backend", "timeoutSeconds": 600},
+    "backend-unit": {"argv": ["npm", "test", "--", "--runInBand", "--ci"], "cwd": "backend", "timeoutSeconds": 900},
+    "flutter-analyze": {"argv": ["flutter", "analyze", "--no-pub"], "cwd": ".", "timeoutSeconds": 600},
+    "flutter-test": {"argv": ["flutter", "test", "--no-pub"], "cwd": ".", "timeoutSeconds": 900},
+    "browser": {"argv": ["npm", "exec", "--offline", "--", "playwright", "test", "--reporter=json"], "cwd": ".", "timeoutSeconds": 1800, "playwrightMinimumTests": 1}
+  }
+}

@@ -6,11 +6,11 @@ description: >-
   hooks from this installed skill; never requires governance files in an application.
 metadata:
   author: ZABNIX
-  version: "0.5.0"
+  version: "0.6.0-alpha.2"
   governance-baseline: "1.0.3"
 ---
 
-# ZERPAI Governance 0.5.0
+# ZERPAI Governance 0.6.0-alpha.2
 
 This is an opt-in, standalone governance package. It applies only after the developer invokes it or installs its hooks for an authorized ZERPAI repository. It does not alter ordinary ERP/POS development, CI, deployment, or Git behavior when absent.
 
@@ -24,11 +24,29 @@ For every new governed session, complete PCMP-001 initialization before any appl
 4. Run `scripts/preflight.ps1` then `scripts/quality-gate.ps1` from this installed directory. Use `-ErpRoot`, `-PosRoot`, or `ZERPAI_ERP_DIR` / `ZERPAI_POS_DIR`.
 5. Install hooks only with explicit developer authorization: `scripts/install-hooks.ps1 -RepoRoot <root>`. The installer preserves a pre-existing custom hook path and uses repository-local configuration only.
 
+## ZMIRS / AIDP-001 (maintainer-only alpha)
+
+This source build is for the maintainer's isolated pilot. The prior reviewed stable release remains 0.5.0; do not distribute the main-branch alpha to other developers before approval. Existing baseline SMCP/PCMP and applicable reliability and merge safety restrictions remain mandatory. No alpha feature enables deployment, central authority, hooks, or real application writes automatically. For disposable acceptance use [ALPHA_GUIDE.md](ALPHA_GUIDE.md). For opted-in real governed registry checks configure the approved private service and `ZERPAI_ZMIRS_REQUIRE_REGISTRY=1`; missing required central admission remains BLOCKED, never simulated with fixture identities.
+
+For governed implementation sessions, read [AIDP-001](policies/AI_FIRST_DEVELOPMENT_POLICY.md) in full. Before any write, apply [ATCP-001](policies/ATCP-001_TASK_COORDINATION_AND_PREFLIGHT.md), [PCMP-001 shared context extension](policies/PCMP-001_SHARED_CONTEXT_AND_POLICY_LOADING.md), [BPP-001](policies/BPP-001_BUSINESS_BEHAVIOUR_PRESERVATION_POLICY.md) and [TECP-001](policies/TASK_EXECUTION_COMPLETION_POLICY.md), in addition to all existing restrictions. Read-only discovery remains permitted. Use isolated task branches/worktrees, approved task scope and current reservation. Missing central admission, trusted context, necessary owner clarification or applicable required evidence blocks affected governed operations; never treat local metadata as authenticated authority.
+
+For all integration, synchronization and conflict resolution load [MSP-001](policies/MANDATORY_MERGE_SAFETY_POLICY.md), [IVP-001](policies/IVP-001_INDEPENDENT_VERIFICATION_POLICY.md), BPP and applicable ERP-REL before proceeding. Preserve both sides' business behavior and actual developer work. Independent review and authenticated human approval plus executed candidate tests are mandatory; do not use AI consensus or blanket conflict selection.
+
+These are alpha instructions pending final independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [ATCP reference service and scope binding](REGISTRY_GUIDE.md). Registry-bound local scope checks require a live private service and fail closed when unavailable. They do not replace independent candidate verification or a trusted host mediator. See [one implementation ledger](https://github.com/frpboy/zerpai-governance/blob/main/docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
+
 ## Gate semantics
 
 `quality-gate.ps1` supports `Baseline`, `PrePush`, `MergeCandidate`, and `Full`, plus `Auto`, `GovernanceOnly`, `ErpOnly`, `PosOnly`, and `CrossApp` scopes. ERP-only and POS-only gates do not require a companion. CrossApp and Full require both roots. Missing tools, roots, manifests, or release evidence are recorded as `BLOCKED`; a discovery listing is never an executed test. Evidence is stored in user-local governance data, keyed by repository identity and commit/worktree state.
 
 The gate records real command exit codes and exact SHAs. It never creates `DEPLOY_VERIFIED`; Full only reports a candidate requiring an independently authorized release workflow and valid release evidence. No deployment, database mutation, merge, or push is authorized by this skill.
+
+## ERP-REL-001: candidate and release reliability (release candidate)
+
+For governed merge or release work, load [ERP-REL-001](policies/ENGINEERING_RELIABILITY_POLICY.md) and follow [RELIABILITY_GUIDE.md](RELIABILITY_GUIDE.md). Use the standalone candidate/release guard in addition to, not instead of, existing checks. Structural verification is not executed regression evidence; locally generated evidence does not authorize deployment. Missing trusted inputs or coverage block certification. Keep the new guard in shadow mode until independently accepted and centrally enforced.
+
+## LCCP-001: optional LeanCTX compatibility
+
+When LeanCTX blocks a command or the developer requests setup assistance, follow [LCCP-001](policies/LEANCTX_COMPATIBILITY_POLICY.md). Report the denial and outstanding checks. Offer developer-controlled options; never modify security settings, bypass a denial, or weaken governance. LeanCTX is not required.
 
 ## SMCP-001 enforcement
 

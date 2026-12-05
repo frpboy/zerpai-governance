@@ -3,3 +3,5 @@ zerpai.local.json
 .env
 .env.*
 *.log
+__pycache__/
+*.py[cod]

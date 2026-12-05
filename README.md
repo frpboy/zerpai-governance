@@ -1,6 +1,14 @@
 # ZERPAI Governance Skill
 
-Version 0.5.0 is a standalone, opt-in quality and governance package for ZERPAI ERP/POS work. Installing it does not add tracked files, generated artifacts, hooks, or configuration to an application repository. Governance evidence and optional hook executables live in the user-local data directory.
+The main branch contains the **0.6.0-alpha.2 maintainer testing build** of the standalone, opt-in quality and governance package for ZERPAI ERP/POS work. The last approved stable version remains 0.5.0. Do not update other developers to the alpha before maintainer acceptance. See [the alpha testing guide](skills/zerpai-governance/ALPHA_GUIDE.md). Installing it does not add tracked files, generated artifacts, hooks, or configuration to an application repository. Governance evidence and optional hook executables live in the user-local data directory.
+
+## Reliability upgrade candidate
+
+The additive 0.6.0-rc1 reliability guard is available for shadow testing: see [the integration guide](skills/zerpai-governance/RELIABILITY_GUIDE.md). It does not replace the existing gate or authorize any deployment. Stable version remains unchanged pending acceptance.
+
+## Optional LeanCTX compatibility
+
+See [LCCP-001](skills/zerpai-governance/policies/LEANCTX_COMPATIBILITY_POLICY.md) for read-only status inspection and developer-controlled compatibility options. LeanCTX enforcement is never changed automatically.
 
 ## Governed minimal-change task
 

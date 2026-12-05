@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidateSet('Discover','Configure','AppendLog','AppendContext')][string]$Action,
- [Parameter(Mandatory)][string]$RepoRoot,[string]$LogPath='', [string]$Text='', [switch]$DeveloperConfirmed)
+ [Parameter(Mandatory)][string]$RepoRoot,[string]$LogPath='', [string]$Text='', [switch]$DeveloperConfirmed,[string]$ScopePath='', [string]$RegistryBindingPath='')
 . (Join-Path $PSScriptRoot 'Governance.Common.ps1')
 $ErrorActionPreference='Stop'
 $repo=Resolve-GovernanceRepo $RepoRoot 'Project'
@@ -25,10 +25,12 @@ function Append-Safely([string]$Path,[string]$Entry) {
 }
 switch($Action){
  'Discover' {
+  $registryContext=$null
+  if($ScopePath -or $RegistryBindingPath){if(-not $ScopePath -or -not $RegistryBindingPath){throw 'BLOCKED: both scope and registry binding required'};$registryJson=& python (Join-Path $PSScriptRoot 'registry_client.py') --repo $repo.Root --scope $ScopePath --binding $RegistryBindingPath;if($LASTEXITCODE -ne 0){throw 'BLOCKED: current scope context unavailable'};$registryContext=$registryJson|ConvertFrom-Json}
   $config=if(Test-Path -LiteralPath $configPath){Get-Content -Raw -LiteralPath $configPath|ConvertFrom-Json}else{$null}
   $revision=@(if(Test-Path -LiteralPath $contextPath){Select-String -LiteralPath $contextPath -Pattern '^Verified revision: ([0-9a-f]+)$'|Select-Object -Last 1})
   $recorded=if($revision.Count){$revision[0].Matches[0].Groups[1].Value}else{''}
-  [pscustomobject]@{repository=$repo.Root;branch=$repo.Branch;head=$repo.Head;remote=$repo.Remote;dirtyCount=$repo.DirtyCount;contextPath=$contextPath;contextExists=(Test-Path -LiteralPath $contextPath);recordedRevision=$recorded;contextStale=($recorded -ne $repo.Head);logPath=if($config){$config.logPath}else{''};logConfirmationRequired=$true;timestamp=$timestamp}|ConvertTo-Json
+  [pscustomobject]@{repository=$repo.Root;branch=$repo.Branch;head=$repo.Head;remote=$repo.Remote;dirtyCount=$repo.DirtyCount;contextPath=$contextPath;contextExists=(Test-Path -LiteralPath $contextPath);recordedRevision=$recorded;contextStale=($recorded -ne $repo.Head);logPath=if($config){$config.logPath}else{''};logConfirmationRequired=$true;timestamp=$timestamp;registryContext=$registryContext}|ConvertTo-Json -Depth 10
  }
  'Configure' {
   if(-not $DeveloperConfirmed -or -not $LogPath){throw 'BLOCKED: explicit developer confirmation and log path are required'}

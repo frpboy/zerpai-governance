@@ -60,4 +60,28 @@ $first=(& $contextScript -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Js
 $other=Fixture 'context-other';$otherDiscovery=(& $contextScript -Action Discover -RepoRoot $other|Out-String|ConvertFrom-Json);if($otherDiscovery.contextPath -eq $first.contextPath -or $otherDiscovery.logPath){throw 'Workspace context was not isolated'}
 Add-Content (Join-Path $r 'app.txt') changed;git -C $r add app.txt;git -C $r commit -qm changed;$stale=(& $contextScript -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Json);if(-not $stale.contextStale){throw 'Changed HEAD must mark context stale'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
 $lifecycle=Fixture 'hook-lifecycle';$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'hook-data';$install=Join-Path $skillRoot 'scripts\install-hooks.ps1';$uninstall=Join-Path $skillRoot 'scripts\uninstall-hooks.ps1';& $install -RepoRoot $lifecycle;& $install -RepoRoot $lifecycle;Add-Content (Join-Path $lifecycle 'app.txt') test;git -C $lifecycle add app.txt;git -C $lifecycle commit -qm 'test: valid commit';if($LASTEXITCODE){throw 'Installed commit hooks failed'};& $uninstall -RepoRoot $lifecycle;$restored=(git -C $lifecycle config --local --get core.hooksPath);if($restored){throw 'Hook uninstall did not restore unset path'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
+$r=Fixture 'atomic-init';$s=Join-Path $WorkRoot 'atomic-init.json'
+$jobArgs=@($init,$r,$s)
+$runInit={param($script,$repo,$scope) try{& $script -RepoRoot $repo -TaskId 'atomic' -RequestedOutcome 'fixture' -AuthorizedFile 'app.txt' -ScopePath $scope|Out-Null; 'SUCCESS'}catch{'BLOCKED'}}
+$j1=Start-Job -ScriptBlock $runInit -ArgumentList $jobArgs
+$j2=Start-Job -ScriptBlock $runInit -ArgumentList $jobArgs
+try {
+ $results=@(Receive-Job -Job $j1,$j2 -Wait)
+ if(@($results|Where-Object {$_ -eq 'SUCCESS'}).Count -ne 1 -or @($results|Where-Object {$_ -eq 'BLOCKED'}).Count -ne 1){throw 'Atomic scope initialization did not select exactly one writer'}
+ $original=[IO.File]::ReadAllBytes($s)
+ try{& $init -RepoRoot $r -TaskId 'atomic' -RequestedOutcome 'different' -AuthorizedFile 'app.txt' -ScopePath $s|Out-Null}catch{}
+ if([Convert]::ToBase64String([IO.File]::ReadAllBytes($s)) -ne [Convert]::ToBase64String($original)){throw 'Scope record overwritten'}
+ $script:cases+=[pscustomobject]@{case='atomic scope initialization';passed=$true}
+} finally {Remove-Job -Job $j1,$j2 -Force}
+$r=Fixture 'relative-registry-binding';$s=Join-Path $WorkRoot 'relative-registry-binding.json'
+$binding=Join-Path $WorkRoot 'relative-binding.json';Set-Content -LiteralPath $binding '{}'
+# Only test path resolution/persistence here; the Python suite tests registry inspection.
+function python { $global:LASTEXITCODE=0 }
+Push-Location $WorkRoot
+try{
+ & $init -RepoRoot $r -TaskId 'relative' -RequestedOutcome 'fixture' -AuthorizedFile 'app.txt' -ScopePath $s -RegistryBindingPath 'relative-binding.json'|Out-Null
+ $record=Get-Content -Raw -LiteralPath $s|ConvertFrom-Json
+ if($record.registryBindingPath -ne (Resolve-Path -LiteralPath $binding).Path){throw 'Registry binding was not resolved to an absolute path'}
+ $script:cases+=[pscustomobject]@{case='absolute registry binding path';passed=$true}
+}finally{Pop-Location;Remove-Item Function:python}
 $cases|Format-Table -AutoSize;if(@($cases|Where-Object {-not $_.passed}).Count){exit 1};exit 0

@@ -1,0 +1,8 @@
+{
+  "repository": "ZABNIX/zerpai-new",
+  "base": "<trusted full base SHA>",
+  "head": "<trusted full PR head SHA>",
+  "candidate": "<trusted full candidate SHA>",
+  "reviewedPaths": ["<exact changed path>"],
+  "reviewReference": "<independently verified review identifier>"
+}
