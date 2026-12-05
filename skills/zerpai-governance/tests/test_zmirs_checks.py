@@ -10,13 +10,16 @@ class ShadowChecks(unittest.TestCase):
         self.result = dict(repository="ZABNIX/zerpai-new", base="base", head="head", candidate="candidate", tree="tree", changedPaths=["a.ts"])
         self.expected = {k: v for k, v in self.result.items() if k != "changedPaths"}
         self.expected.update(taskId="T", scopeRevision="1", reservationToken="token", policyDigest="policy", registryRevision="reg")
-        self.task = dict(taskId="T", owner="owner", sessionId="implementation", objective="fix", scopeRevision="1", reservationToken="token", branch="fix/T", repository=self.result["repository"], base="base", materialUnknowns=[], reservationState="ACTIVE", criteria=["C"], resources=["file/repo/a.ts"], paths={"a.ts": dict(base="base", operations=["MODIFY"], regions=[[2, 2]])}, budget=dict(files=1, addedLines=1, deletedLines=1, hunks=1), registryIds=["REG-001"], requiredTests=["test"])
+        self.task = dict(taskId="T", owner="owner", sessionId="implementation", objective="fix", scopeRevision="1", reservationToken="token", branch="fix/T", repository=self.result["repository"], base="base", materialUnknowns=[], reservationState="ACTIVE", criteria=["C"], criterionOutcomes={"C":"fix verified"}, resources=["file/ZABNIX/zerpai-new/a.ts"], paths={"a.ts": dict(base="base", operations=["MODIFY"], regions=[[2, 2]])}, budget=dict(files=1, addedLines=1, deletedLines=1, hunks=1), registryIds=["REG-001"], requiredTests=["test"])
         self.bundle = dict(schemaVersion=1, task=self.task, activeTasks=[], context=dict(self.expected, unknowns=[], policies="AIDP-001 ATCP-001 BPP-001 IVP-001 MSP-001 PCMP-001 SMCP-001 SMCP-002 TECP-001 ERP-REL-001".split()), tests={"test":dict(self.expected,status="PASS",skipped=False,flaky=False,outputReference="fixture")}, reviews={r:dict(self.expected,sessionId=r,status="REVIEW_COMPLETE",openFindings=[]) for r in ("independentReview","regressionVerification","integrationReview")})
         self.registry = dict(schemaVersion=1, revision="reg", records={"REG-001":dict(status="VERIFIED",requiredTests=["test"])})
         self.diff = b"diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -2 +2 @@\n-old\n+new\n"
 
     def run_check(self):
-        return validate_candidate(".",self.result,"policy",self.bundle,self.registry,lambda *args:self.diff)
+        def fake_git(*args):
+            self.assertEqual(args, (".", "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=0", "base", "candidate", "--", ":(literal)a.ts"))
+            return self.diff
+        return validate_candidate(".",self.result,"policy",self.bundle,self.registry,fake_git)
 
     def test_structure_not_authority(self):
         self.assertFalse(self.run_check()["mergeAuthorized"])
@@ -42,12 +45,45 @@ class ShadowChecks(unittest.TestCase):
         with self.assertRaisesRegex(InvalidEvidence,"nonindependent"): self.run_check()
 
     def test_overlap(self):
-        self.bundle["activeTasks"] = [dict(taskId="T2",state="STALE",resources=["file/repo/a.ts"])]
+        self.bundle["activeTasks"] = [dict(taskId="T2",state="STALE",resources=["file/zabnix/ZERPAI-new/a.ts"])]
         with self.assertRaisesRegex(InvalidEvidence,"overlap"): self.run_check()
 
     def test_formatting(self):
         self.diff = self.diff.replace(b"+new",b"+ old")
-        with self.assertRaisesRegex(InvalidEvidence,"Formatting"): self.run_check()
+        self.assertTrue(self.run_check()["whitespaceReviewSignals"])
+
+    def test_source_metadata_strings(self):
+        self.diff = self.diff.replace(b"+new", b"+new file mode 120000; Binary files ")
+        self.assertFalse(self.run_check()["mergeAuthorized"])
+
+    def test_missing_resources(self):
+        self.task["resources"] = []
+        with self.assertRaisesRegex(InvalidEvidence, "Missing resources"): self.run_check()
+
+    def test_omitted_path(self):
+        self.task["resources"] = ["api/x"]
+        with self.assertRaisesRegex(InvalidEvidence, "omitted"): self.run_check()
+
+    def test_missing_criteria_outcome(self):
+        self.task["criterionOutcomes"] = {}
+        with self.assertRaisesRegex(InvalidEvidence, "criterion outcomes"): self.run_check()
+
+    def test_whitespace_literal(self):
+        self.diff = self.diff.replace(b"-old\n+new", b'-return "a b"\n+return "ab"')
+        self.assertTrue(self.run_check()["whitespaceReviewSignals"])
+
+    def test_insert(self):
+        self.diff = self.diff.replace(b"@@ -2 +2 @@\n-old", b"@@ -2,0 +3 @@")
+        self.assertEqual(self.run_check()["measured"]["deletedLines"], 0)
+
+    def test_empty_add(self):
+        self.diff = b"diff --git a/a.ts b/a.ts\nnew file mode 100644\nindex 0000000..e69de29\n"
+        self.task["paths"]["a.ts"]["operations"] = ["ADD"]
+        self.assertEqual(self.run_check()["measured"]["hunks"], 0)
+
+    def test_mode_change(self):
+        self.diff = b"diff --git a/a.ts b/a.ts\nold mode 100644\nnew mode 100755\n"
+        with self.assertRaisesRegex(InvalidEvidence, "Unsupported"): self.run_check()
 
     def test_paths(self):
         for p in ("../a", "a/../b", "/a", "a\\b", "a/.git/b", "a//b"):

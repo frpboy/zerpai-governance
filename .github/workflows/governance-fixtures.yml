@@ -22,3 +22,40 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -B -m unittest discover -s skills/zerpai-governance/tests -v
+  postgres-registry-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: zmirs_fixture
+          POSTGRES_USER: zmirs_fixture
+          POSTGRES_PASSWORD: disposable-fixture-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U zmirs_fixture -d zmirs_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ZMIRS_DISPOSABLE_FIXTURE: '1'
+      ZMIRS_REGISTRY_DSN: postgresql://zmirs_fixture:disposable-fixture-only@127.0.0.1:5432/zmirs_fixture
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r skills/zerpai-governance/scripts/registry-requirements.txt
+      - run: python -B skills/zerpai-governance/tests/registry_postgres_fixture.py -v
+  powershell-fixtures:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: pwsh -NoProfile -File skills/zerpai-governance/tests/ChangeScope.Acceptance.Tests.ps1

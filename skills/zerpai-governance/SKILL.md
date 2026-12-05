@@ -30,7 +30,7 @@ For governed implementation sessions, read [AIDP-001](policies/AI_FIRST_DEVELOPM
 
 For all integration, synchronization and conflict resolution load [MSP-001](policies/MANDATORY_MERGE_SAFETY_POLICY.md), [IVP-001](policies/IVP-001_INDEPENDENT_VERIFICATION_POLICY.md), BPP and applicable ERP-REL before proceeding. Preserve both sides' business behavior and actual developer work. Independent review and authenticated human approval plus executed candidate tests are mandatory; do not use AI consensus or blanket conflict selection.
 
-These are proposed RC instructions pending independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [one implementation ledger](../../docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
+These are proposed RC instructions pending independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [ATCP reference service and scope binding](REGISTRY_GUIDE.md). Registry-bound local scope checks require a live private service and fail closed when unavailable. They do not replace independent candidate verification or a trusted host mediator. See [one implementation ledger](https://github.com/frpboy/zerpai-governance/blob/governance/reliability-v060-rc1/docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
 
 ## Gate semantics
 

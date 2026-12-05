@@ -9,6 +9,13 @@ $repo=Resolve-GovernanceRepo $RepoRoot 'Repository'
 if($scope.repository.root -ne $repo.Root -or $scope.branch -ne $repo.Branch){Write-Error 'BLOCKED_SCOPE_VIOLATION: scope repository or branch does not match';exit 1}
 if($scope.repository.remote -ne $repo.Remote -or -not (Test-GovernanceAuthorizedRemote $repo)){Write-Error 'BLOCKED_SCOPE_VIOLATION: repository identity changed';exit 1}
 if($scope.startingHead -ne $repo.Head){& git -C $repo.Root merge-base --is-ancestor $scope.startingHead $repo.Head;if($LASTEXITCODE -ne 0 -or $scope.baseline.status){Write-Error 'BLOCKED_SCOPE_VIOLATION: cannot safely attribute committed changes to the original baseline';exit 1}}
+$bindingProperty=$scope.PSObject.Properties['registryBindingPath']
+$binding=if($bindingProperty){[string]$bindingProperty.Value}else{''}
+if($env:ZERPAI_ZMIRS_REQUIRE_REGISTRY -eq '1' -and -not $binding){throw 'BLOCKED: registry-bound scope required'}
+if($binding){
+  & python (Join-Path $PSScriptRoot 'registry_client.py') --repo $repo.Root --scope $ScopePath --binding $binding | Out-Host
+  if($LASTEXITCODE -ne 0){throw 'BLOCKED: live registry scope validation failed'}
+}
 $currentStatus=((& git -C $repo.Root status --porcelain=v1) -join "`n")
 $baselineStatus=[string]$scope.baseline.status
 $currentPatch=((& git -C $repo.Root diff $scope.startingHead --binary) -join "`n")

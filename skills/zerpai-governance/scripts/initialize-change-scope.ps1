@@ -6,11 +6,14 @@ param(
   [Parameter(Mandatory)][string[]]$AuthorizedFile,
   [string[]]$RelevantRegion=@(), [string[]]$RequiredTest=@(), [string[]]$ExplicitExclusion=@(),
   [string[]]$ProtectedPattern=@('(^|/)(\.github/|\.gitlab/|\.env($|\.)|prisma/|migrations?/|node_modules/)'),
-  [string]$ScopePath=''
+  [string]$ScopePath='', [string]$RegistryBindingPath='', [string[]]$AuthorizedDeletedFile=@()
 )
 . (Join-Path $PSScriptRoot 'Governance.Common.ps1')
 $ErrorActionPreference='Stop'
 $repo=Resolve-GovernanceRepo $RepoRoot 'Repository'
+if(-not $RegistryBindingPath){$RegistryBindingPath=$env:ZERPAI_ZMIRS_BINDING_PATH}
+if($env:ZERPAI_ZMIRS_REQUIRE_REGISTRY -eq '1' -and -not $RegistryBindingPath){throw 'BLOCKED: current ZMIRS registry binding required'}
+if($RegistryBindingPath -and $repo.DirtyCount -ne 0){throw 'BLOCKED: registry-bound scope requires isolated clean starting worktree'}
 if(-not (Test-GovernanceAuthorizedRemote $repo)){throw 'BLOCKED: repository remote is not authorized for ZERPAI governance'}
 if(-not $ScopePath){$ScopePath=Join-Path (Join-Path (Get-GovernanceRepoDataDir $repo) 'change-scopes') "$TaskId.json"}
 $resolvedScope=[IO.Path]::GetFullPath($ScopePath)
@@ -24,10 +27,15 @@ $developerFiles=@((& git -C $repo.Root diff --cached --name-only)+(& git -C $rep
 $stagedFiles=@(& git -C $repo.Root diff --cached --name-only)
 $stagedEntries=@{}; foreach($file in $stagedFiles){$stagedEntries[$file]=((& git -C $repo.Root ls-files --stage -- $file) -join "`n")}
 $developerContent=@{}; foreach($file in $developerFiles){$path=Join-Path $repo.Root $file;if(Test-Path -LiteralPath $path){$developerContent[$file]=[Convert]::ToBase64String([IO.File]::ReadAllBytes($path))}}
+foreach($file in $AuthorizedDeletedFile){if($file -cnotin $AuthorizedFile){throw 'BLOCKED: deletion authorization must refer to an authorized file'}}
 $record=[ordered]@{
  schemaVersion=1; taskId=$TaskId; createdAt=(Get-Date).ToString('o'); repository=[ordered]@{root=$repo.Root;remote=$repo.Remote}; branch=$repo.Branch; startingHead=$repo.Head; requestedOutcome=$RequestedOutcome
  baseline=[ordered]@{status=(GitText @('status','--porcelain=v1'));stagedPatch=(GitText @('diff','--cached','--binary'));unstagedPatch=(GitText @('diff','--binary'));untracked=$untracked;untrackedContent=$untrackedContent;developerFiles=$developerFiles;developerContent=$developerContent;stagedEntries=$stagedEntries}
- authorizedFiles=$AuthorizedFile; authorizedDeletedFiles=@(); relevantRegions=$RelevantRegion; requiredTests=$RequiredTest; explicitExclusions=$ExplicitExclusion; protectedPatterns=$ProtectedPattern; expansions=@()
+ registryBindingPath=$RegistryBindingPath; authorizedFiles=$AuthorizedFile; authorizedDeletedFiles=$AuthorizedDeletedFile; relevantRegions=$RelevantRegion; requiredTests=$RequiredTest; explicitExclusions=$ExplicitExclusion; protectedPatterns=$ProtectedPattern; expansions=@()
 }
 $record|ConvertTo-Json -Depth 10|Set-Content -LiteralPath $ScopePath -Encoding utf8
+if($RegistryBindingPath){
+  & python (Join-Path $PSScriptRoot 'registry_client.py') --repo $repo.Root --scope $ScopePath --binding $RegistryBindingPath
+  if($LASTEXITCODE -ne 0){throw 'BLOCKED: registry scope verification failed; retain scope record for reconciliation, do not write application files'}
+}
 Write-Output "Scope initialized outside repository: $ScopePath"
