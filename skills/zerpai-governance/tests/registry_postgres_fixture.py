@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 from registry_service import Registry, Principal, Denied, canonical, auth
+from migration_rehearsal import rehearse
+from reliability_gate import sha256, Blocked
 
 
 def fixture_dsn(value):
@@ -156,6 +158,67 @@ class FixtureTargetGuard(unittest.TestCase):
                 with self.assertRaises(RuntimeError):fixture_dsn(dsn)
             os.environ["PGHOSTADDR"]="192.0.2.1"
             with self.assertRaises(RuntimeError):fixture_dsn(safe)
+
+
+class MigrationRehearsalFixture(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root=Path(self.tmp.name)
+        if os.environ.get("ZMIRS_DISPOSABLE_FIXTURE")!="1":
+            raise RuntimeError("Explicit disposable fixture authorization required")
+        self.dsn=fixture_dsn(os.environ["ZMIRS_REGISTRY_DSN"])
+        self.registry=Registry(self.dsn,60)
+        with self.registry.connect() as c:
+            identity=c.execute("SELECT current_database() AS db,current_user AS usr,inet_server_port() AS port").fetchone()
+            if identity!={"db":"zmirs_fixture","usr":"zmirs_fixture","port":5432}:
+                raise RuntimeError("Unexpected fixture identity")
+            c.execute("DROP TABLE IF EXISTS public.zmirs_fixture_migration_item")
+            c.execute("DROP TABLE IF EXISTS public.zmirs_migration_rehearsal_ledger")
+        self.front=self.root/"bundle.zip";self.front.write_bytes(b"fixture bundle")
+        self.migrations=self.root/"migrations";self.migrations.mkdir()
+        (self.migrations/"001.sql").write_text("CREATE TABLE public.zmirs_fixture_migration_item (id integer PRIMARY KEY); INSERT INTO public.zmirs_fixture_migration_item VALUES (1);",encoding="utf-8")
+        (self.migrations/"002.sql").write_text("ALTER TABLE public.zmirs_fixture_migration_item ADD COLUMN value integer DEFAULT 0; UPDATE public.zmirs_fixture_migration_item SET value=7;",encoding="utf-8")
+
+    def manifest(self):
+        common={"schemaVersion":1,"repository":"ZABNIX/zerpai-new","commit":"a"*40,
+                "releaseId":"migration-fixture","frontendBundleDigest":sha256(self.front),
+                "backendImageDigest":"sha256:"+"b"*64,"governancePolicyDigest":"sha256:"+"c"*64,
+                "migrations":[{"id":p.stem,"digest":sha256(p)} for p in sorted(self.migrations.glob("*.sql"))]}
+        return dict(common,environment="staging",certification="PASS"),dict(common,environment="production")
+
+    def apply(self,manifest=None):
+        staging,requested=manifest or self.manifest()
+        return rehearse(self.dsn,staging,requested,self.front,staging["backendImageDigest"],self.migrations)
+
+    def test_apply_once_and_checksum_drift(self):
+        self.assertEqual(self.apply()["applied"],["001","002"])
+        self.assertEqual(self.apply()["applied"],[])
+        with self.registry.connect() as c:
+            self.assertEqual(c.execute("SELECT value FROM public.zmirs_fixture_migration_item WHERE id=1").fetchone()["value"],7)
+        (self.migrations/"001.sql").write_text("SELECT 1;",encoding="utf-8")
+        with self.assertRaises(Blocked):self.apply()
+
+    def test_concurrent_rehearsal(self):
+        with ThreadPoolExecutor(2) as pool:
+            results=list(pool.map(lambda _:self.apply(),range(2)))
+        self.assertEqual(sorted(len(r["applied"]) for r in results),[0,2])
+
+    def test_failure_rolls_back_schema_and_ledger(self):
+        (self.migrations/"002.sql").write_text("SELECT * FROM public.zmirs_fixture_nonexistent;",encoding="utf-8")
+        import psycopg
+        with self.assertRaises(psycopg.Error):self.apply()
+        with self.registry.connect() as c:
+            self.assertIsNone(c.execute("SELECT to_regclass('public.zmirs_fixture_migration_item') AS name").fetchone()["name"])
+            self.assertIsNone(c.execute("SELECT to_regclass('public.zmirs_migration_rehearsal_ledger') AS name").fetchone()["name"])
+
+    def test_transaction_control_cannot_commit_partial_work(self):
+        (self.migrations/"002.sql").write_text("COMMIT;",encoding="utf-8")
+        import psycopg
+        with self.assertRaises(psycopg.Error):self.apply()
+        with self.registry.connect() as c:
+            self.assertIsNone(c.execute("SELECT to_regclass('public.zmirs_fixture_migration_item') AS name").fetchone()["name"])
 
 
 if __name__=="__main__": unittest.main()
