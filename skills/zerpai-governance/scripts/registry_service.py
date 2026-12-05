@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS zmirs_requests (
   response jsonb NOT NULL, PRIMARY KEY(actor, request_id)
 );
 """
-REPOSITORIES = {"zabnix/zerpai-new", "zabnix/zerpaiposnew", "frpboy/zerpai-governance"}
+REPOSITORIES = {"zabnix/zerpai-new", "zabnix/zerpaiposnew", "zabnix/zabnix-cortex", "frpboy/zerpai-governance"}
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 SHA = re.compile(r"^[a-f0-9]{40}$")
 

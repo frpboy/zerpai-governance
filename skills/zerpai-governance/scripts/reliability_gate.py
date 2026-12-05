@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 VERSION = "0.6.0-rc1"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)(?:\.git)?$", re.I)
+REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew|zabnix-cortex)|frpboy/zerpai-governance)(?:\.git)?$", re.I)
 class Blocked(Exception): pass
 
 def require(condition, message):
