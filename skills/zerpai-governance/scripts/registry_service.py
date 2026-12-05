@@ -9,6 +9,7 @@ import re
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from wsgiref.simple_server import make_server
 
@@ -16,10 +17,12 @@ from zmirs_checks import check_collisions, normalized_resources, path_ok, Invali
 
 DDL = """
 CREATE TABLE IF NOT EXISTS zmirs_tasks (
-  id text PRIMARY KEY, owner_id text NOT NULL, revision bigint NOT NULL,
+  id text PRIMARY KEY, owner_id text NOT NULL, owner_person_id text NOT NULL, revision bigint NOT NULL,
   active_scope jsonb, pending_scope jsonb, state text NOT NULL,
   fence text, lease_until timestamptz
-);
+ );
+-- Existing reference databases require independently verified identity reconciliation.
+ALTER TABLE zmirs_tasks ADD COLUMN IF NOT EXISTS owner_person_id text;
 CREATE TABLE IF NOT EXISTS zmirs_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   task_id text NOT NULL, actor text NOT NULL, action text NOT NULL,
@@ -98,6 +101,7 @@ def scope_validate(scope):
 class Principal:
     id: str
     role: str
+    person_id: str
 
 
 class Registry:
@@ -105,9 +109,11 @@ class Registry:
     Expired active tasks remain collision blockers; no automatic reassignment.
     All identifiers and role decisions come from the authenticated server principal.
     """
-    def __init__(self, dsn, lease_seconds):
+    def __init__(self, dsn, lease_seconds, closure_key=None):
         require(type(lease_seconds) is int and 30 <= lease_seconds <= 86400, "Invalid lease configuration")
         self.dsn, self.lease_seconds = dsn, lease_seconds
+        require(closure_key is None or (isinstance(closure_key,bytes) and len(closure_key)>=32), "Invalid closure verification key")
+        self.closure_key = closure_key
 
     def connect(self):
         import psycopg
@@ -122,7 +128,7 @@ class Registry:
 
     def action(self, actor, body):
         from psycopg.types.json import Jsonb
-        require(isinstance(actor, Principal) and identifier(actor.id) and actor.role in ("developer", "reviewer", "ci"), "Invalid principal")
+        require(isinstance(actor, Principal) and identifier(actor.id) and identifier(actor.person_id) and actor.role in ("developer", "reviewer", "ci"), "Invalid principal")
         require(isinstance(body, dict), "Invalid request")
         require(set(body) <= {"action", "requestId", "taskId", "revision", "scope", "fence", "evidence"}, "Unknown request fields")
         action, key, taskid = (body.get(k) for k in ("action", "requestId", "taskId"))
@@ -140,24 +146,26 @@ class Registry:
             row = conn.execute("SELECT *, lease_until > clock_timestamp() AS live FROM zmirs_tasks WHERE id=%s", (taskid,)).fetchone()
             if action == "snapshot":
                 # No secrets, raw scope contents or fence from other tasks.
-                rows = conn.execute("SELECT id,revision,state,active_scope,lease_until > clock_timestamp() AS live FROM zmirs_tasks WHERE active_scope IS NOT NULL AND state NOT IN ('CLOSED','CANCELLED') ORDER BY id").fetchall()
+                rows = conn.execute("SELECT id,revision,state,active_scope,lease_until,lease_until > clock_timestamp() AS live FROM zmirs_tasks WHERE active_scope IS NOT NULL AND state NOT IN ('CLOSED','CANCELLED') ORDER BY id").fetchall()
                 revision = conn.execute("SELECT COALESCE(MAX(id),0) AS rev FROM zmirs_events").fetchone()["rev"]
-                return {"status":"SNAPSHOT_NOT_AUTHORIZATION", "registryRevision":str(revision), "activeTasks":[{"taskId":x["id"],"revision":x["revision"],"state":x["state"] if x["live"] else "STALE","resources":x["active_scope"]["resources"]} for x in rows]}
+                return {"status":"SNAPSHOT_NOT_AUTHORIZATION", "registryRevision":str(revision), "activeTasks":[{"taskId":x["id"],"revision":x["revision"],"state":x["state"] if x["live"] else ("AWAITING_CLAIM" if x["lease_until"] is None else "STALE"),"resources":x["active_scope"]["resources"]} for x in rows]}
             if action == "inspect":
-                require(row is not None and (actor.role == "reviewer" or actor.id == row["owner_id"]), "Task access denied")
+                require(row is not None and (actor.role == "reviewer" or (actor.id == row["owner_id"] and actor.person_id == row["owner_person_id"])), "Task access denied")
                 return {"status":"TASK_NOT_AUTHORIZATION","taskId":taskid,"revision":row["revision"],"state":row["state"],"owner":row["owner_id"],"activeScope":row["active_scope"],"pendingScope":row["pending_scope"],"live":row["live"] is True}
             if action == "propose":
                 require(actor.role == "developer" and row is None and body.get("revision") == 0, "Task already exists or invalid proposer")
                 scope = scope_validate(body.get("scope"))
-                conn.execute("INSERT INTO zmirs_tasks(id,owner_id,revision,pending_scope,state) VALUES(%s,%s,1,%s,'PREFLIGHT')",(taskid,actor.id,Jsonb(scope)))
+                conn.execute("INSERT INTO zmirs_tasks(id,owner_id,owner_person_id,revision,pending_scope,state) VALUES(%s,%s,%s,1,%s,'PREFLIGHT')",(taskid,actor.id,actor.person_id,Jsonb(scope)))
                 rev, state = 1, "PREFLIGHT"
             else:
                 require(row is not None, "Unknown task")
                 require(type(body.get("revision")) is int and body["revision"] == row["revision"], "Stale task revision")
                 rev, state = row["revision"], row["state"]
-                owner = actor.role == "developer" and actor.id == row["owner_id"]
-                reviewer = actor.role == "reviewer" and actor.id != row["owner_id"]
+                require(identifier(row["owner_person_id"]), "Owner identity requires independent reconciliation")
+                owner = actor.role == "developer" and actor.id == row["owner_id"] and actor.person_id == row["owner_person_id"]
+                reviewer = actor.role == "reviewer" and actor.id != row["owner_id"] and actor.person_id != row["owner_person_id"]
                 live = state == "RESERVED" and row["live"] is True
+                unclaimed = state == "RESERVED" and row["fence"] is None and row["lease_until"] is None
                 has_fence = nonblank(body.get("fence")) and row["fence"] is not None and hmac.compare_digest(body["fence"],row["fence"])
                 if action == "check":
                     require((owner or actor.role == "ci") and live and has_fence, "Stale, expired or unauthorized reservation")
@@ -168,6 +176,7 @@ class Registry:
                     new = scope_validate(body.get("scope"))
                     old = row["active_scope"]
                     require(all(new[k] == old[k] for k in ("repository","base","startingHead","branch","sessionId","workspace")), "Expansion cannot change identity")
+                    require(normalized_resources(old["resources"]) <= normalized_resources(new["resources"]), "Expansion cannot release reserved resources")
                     # While pending, old approval remains valid at its existing revision.
                     conn.execute("UPDATE zmirs_tasks SET pending_scope=%s WHERE id=%s",(Jsonb(new),taskid))
                 elif action == "approve":
@@ -175,20 +184,22 @@ class Registry:
                     # Reviewer must name the exact pending scope digest; revision alone
                     # cannot distinguish pending proposal from a later one.
                     scope = row["pending_scope"]
+                    if row["active_scope"] is not None:
+                        require(normalized_resources(row["active_scope"]["resources"]) <= normalized_resources(scope["resources"]), "Expansion cannot release reserved resources")
                     require(body.get("evidence") == hashlib.sha256(canonical(scope).encode()).hexdigest(), "Pending scope digest mismatch")
                     rows = conn.execute("SELECT id,active_scope,state FROM zmirs_tasks WHERE id<>%s AND active_scope IS NOT NULL AND state NOT IN ('CLOSED','CANCELLED')",(taskid,)).fetchall()
                     peers = [dict(taskId=x["id"],state=x["state"],resources=x["active_scope"]["resources"]) for x in rows]
                     require(not check_collisions(dict(taskId=taskid,resources=scope["resources"]),peers), "Resource collision requires coordination")
                     rev += 1
                     state = "RESERVED"
-                    fence = secrets.token_hex(32)
-                    conn.execute("UPDATE zmirs_tasks SET revision=%s,active_scope=%s,pending_scope=NULL,state=%s,fence=%s,lease_until=clock_timestamp()+%s*interval '1 second' WHERE id=%s",(rev,Jsonb(scope),state,fence,self.lease_seconds,taskid))
+                    # Hold resources while awaiting owner claim; start the lease on claim.
+                    conn.execute("UPDATE zmirs_tasks SET revision=%s,active_scope=%s,pending_scope=NULL,state=%s,fence=NULL,lease_until=NULL WHERE id=%s",(rev,Jsonb(scope),state,taskid))
                 elif action == "claim":
-                    require(owner and live and body.get("evidence") == hashlib.sha256(canonical(row["active_scope"]).encode()).hexdigest(), "Current owner and approved scope digest required")
+                    require(owner and (live or unclaimed) and body.get("evidence") == hashlib.sha256(canonical(row["active_scope"]).encode()).hexdigest(), "Current owner and approved scope digest required")
                     # Token returned only to owner, not reviewer. Rotate on claim.
                     rev += 1
                     fence = secrets.token_hex(32)
-                    conn.execute("UPDATE zmirs_tasks SET revision=%s,fence=%s WHERE id=%s",(rev,fence,taskid))
+                    conn.execute("UPDATE zmirs_tasks SET revision=%s,fence=%s,lease_until=clock_timestamp()+%s*interval '1 second' WHERE id=%s",(rev,fence,self.lease_seconds,taskid))
                 elif action == "heartbeat":
                     require(owner and live and has_fence, "Stale reservation")
                     conn.execute("UPDATE zmirs_tasks SET lease_until=clock_timestamp()+%s*interval '1 second' WHERE id=%s",(self.lease_seconds,taskid))
@@ -199,7 +210,8 @@ class Registry:
                         state = "CANCELLED"
                         conn.execute("UPDATE zmirs_tasks SET state=%s WHERE id=%s",(state,taskid))
                 elif action == "close":
-                    require(reviewer and nonblank(body.get("evidence")) and state in ("PREFLIGHT","RESERVED"), "Independent closure and preservation/integration evidence reference required")
+                    require(reviewer and state in ("PREFLIGHT","RESERVED"), "Independent closure review required")
+                    verify_closure(self.closure_key, body.get("evidence"), row, taskid)
                     rev += 1
                     state = "CLOSED"
                     conn.execute("UPDATE zmirs_tasks SET revision=%s,state=%s,pending_scope=NULL,fence=NULL,lease_until=NULL WHERE id=%s",(rev,state,taskid))
@@ -223,12 +235,29 @@ class Registry:
             return response
 
 
+def verify_closure(key, envelope, row, taskid, now=None):
+    """Separate trusted closure authority, not a reviewer-supplied reference."""
+    require(key is not None, "Closure authority is not configured")
+    require(isinstance(envelope,dict) and set(envelope)=={"payload","hmacSha256"}, "Signed closure evidence required")
+    payload = envelope["payload"]
+    require(isinstance(payload,dict) and isinstance(envelope["hmacSha256"],str), "Invalid closure envelope")
+    require(hmac.compare_digest(hmac.new(key,canonical(payload).encode(),hashlib.sha256).hexdigest(),envelope["hmacSha256"]), "Invalid closure signature")
+    scope = row["active_scope"] if row["active_scope"] is not None else row["pending_scope"]
+    require(scope is not None, "Missing closure scope")
+    expected = {"taskId":taskid,"revision":row["revision"],"ownerPersonId":row["owner_person_id"],"scopeDigest":hashlib.sha256(canonical(scope).encode()).hexdigest(),"state":row["state"],"pendingScopeDigest":hashlib.sha256(canonical(row["pending_scope"]).encode()).hexdigest()}
+    require(all(payload.get(k)==v for k,v in expected.items()), "Stale or mismatched closure evidence")
+    require(payload.get("disposition") in ("INTEGRATED","CANCELLED_PRESERVED") and payload.get("preservationVerified") is True and nonblank(payload.get("evidenceReference")), "Preservation or integration not verified")
+    stamp = datetime.fromisoformat(payload["generatedAt"].replace("Z","+00:00"))
+    require(stamp.tzinfo is not None and 0 <= ((now or datetime.now(timezone.utc))-stamp).total_seconds() <= 600, "Closure evidence expired or future dated")
+
+
 def auth(config, header):
     require(header.startswith("Bearer ") and len(header) <= 4096, "Authentication required")
     digest = hashlib.sha256(header[7:].encode()).hexdigest()
     matches = [p for p in config if hmac.compare_digest(p["tokenSha256"],digest)]
     require(len(matches) == 1, "Authentication required")
-    return Principal(matches[0]["id"],matches[0]["role"])
+    require(identifier(matches[0].get("personId")), "Missing verified person identity")
+    return Principal(matches[0]["id"],matches[0]["role"],matches[0]["personId"])
 
 
 def application(registry, principals):
@@ -258,12 +287,13 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=["init","serve"])
     parser.add_argument("--port",type=int,default=8765)
     args = parser.parse_args()
-    registry = Registry(os.environ["ZMIRS_REGISTRY_DSN"],int(os.environ["ZMIRS_LEASE_SECONDS"]))
+    closure_key = os.environ.get("ZMIRS_CLOSURE_KEY_HEX")
+    registry = Registry(os.environ["ZMIRS_REGISTRY_DSN"],int(os.environ["ZMIRS_LEASE_SECONDS"]),bytes.fromhex(closure_key) if closure_key else None)
     if args.action == "init":
         registry.initialize()
     else:
         principals = json.loads(Path(os.environ["ZMIRS_PRINCIPALS_FILE"]).read_text(encoding="utf-8"))
-        require(isinstance(principals,list) and principals and all(isinstance(p,dict) and set(p)=={"id","role","tokenSha256"} and identifier(p["id"]) and p["role"] in ("developer","reviewer","ci") and re.fullmatch(r"[a-f0-9]{64}",p["tokenSha256"]) for p in principals),"Invalid principal configuration")
+        require(isinstance(principals,list) and principals and all(isinstance(p,dict) and set(p)=={"id","role","personId","tokenSha256"} and identifier(p["id"]) and identifier(p["personId"]) and p["role"] in ("developer","reviewer","ci") and re.fullmatch(r"[a-f0-9]{64}",p["tokenSha256"]) for p in principals),"Invalid principal configuration")
         require(len({p["id"] for p in principals})==len(principals) and len({p["tokenSha256"] for p in principals})==len(principals),"Duplicate principals")
         # Reference only: private reverse proxy/TLS and managed production server required.
         with make_server("127.0.0.1",args.port,application(registry,principals)) as server:

@@ -123,6 +123,8 @@ def validate_candidate(root, result, policy_digest, bundle, registry, git):
 def measure_changes(changed_paths, scopes, base, budget, diff_for):
     """Shared exact text-diff scope checks for candidate and isolated task."""
     need(set(changed_paths) <= set(scopes), "Out-of-scope changed paths")
+    need(all(type(budget.get(k)) is int and budget[k]>=0 for k in ("files","addedLines","deletedLines","hunks")), "Invalid change budget")
+    need(len(changed_paths)<=budget["files"],"Budget review required: files")
     added = removed = hunks = 0
     whitespace_signals = []
     for path in changed_paths:
@@ -147,13 +149,28 @@ def measure_changes(changed_paths, scopes, base, budget, diff_for):
             need(any(a <= start <= end <= b for a, b in regions), "Unauthorized hunk: " + path)
             body = raw[match.end():matches[i+1].start() if i+1 < len(matches) else len(raw)].splitlines()
             plus = [l[1:] for l in body if l.startswith("+")]; minus = [l[1:] for l in body if l.startswith("-")]
+            added += len(plus); removed += len(minus); hunks += 1
+            for k,v in (("addedLines",added),("deletedLines",removed),("hunks",hunks)):
+                need(v<=budget[k],"Budget review required: "+k)
             # Whitespace may be semantic (literals, Python/YAML indentation, multiline text).
             # Report suspicious hunks for independent review rather than claiming equivalence.
             if (any(not line.strip() for line in plus + minus) or
-                any(a != b and re.sub(r"\s+", "", a) == re.sub(r"\s+", "", b) for a in plus for b in minus)):
+                whitespace_difference(plus,minus)):
                 whitespace_signals.append({"path": path, "baseLine": start})
-            added += len(plus); removed += len(minus); hunks += 1
     measured = {"files": len(changed_paths), "addedLines": added, "deletedLines": removed, "hunks": hunks}
     for k, v in measured.items():
         need(type(budget.get(k)) is int and 0 <= v <= budget[k], "Budget review required: " + k)
     return measured, whitespace_signals
+
+
+def whitespace_difference(plus,minus):
+    """Linear normalized lookup; detect different originals sharing a normalized value."""
+    originals={}
+    for line in minus:
+        normalized=re.sub(r"\s+","",line)
+        if normalized not in originals: originals[normalized]=line
+        elif originals[normalized]!=line: originals[normalized]=None
+    for line in plus:
+        normalized=re.sub(r"\s+","",line)
+        if normalized in originals and originals[normalized]!=line:return True
+    return False

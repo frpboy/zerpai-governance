@@ -33,9 +33,13 @@ $record=[ordered]@{
  baseline=[ordered]@{status=(GitText @('status','--porcelain=v1'));stagedPatch=(GitText @('diff','--cached','--binary'));unstagedPatch=(GitText @('diff','--binary'));untracked=$untracked;untrackedContent=$untrackedContent;developerFiles=$developerFiles;developerContent=$developerContent;stagedEntries=$stagedEntries}
  registryBindingPath=$RegistryBindingPath; authorizedFiles=$AuthorizedFile; authorizedDeletedFiles=$AuthorizedDeletedFile; relevantRegions=$RelevantRegion; requiredTests=$RequiredTest; explicitExclusions=$ExplicitExclusion; protectedPatterns=$ProtectedPattern; expansions=@()
 }
-$record|ConvertTo-Json -Depth 10|Set-Content -LiteralPath $ScopePath -Encoding utf8
+$bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Depth 10))
+$sha=[Security.Cryptography.SHA256]::Create()
+try{$scopeDigest=([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-','').ToLowerInvariant()}finally{$sha.Dispose()}
+$stream=[IO.File]::Open($resolvedScope,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+try{$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}
 if($RegistryBindingPath){
-  & python (Join-Path $PSScriptRoot 'registry_client.py') --repo $repo.Root --scope $ScopePath --binding $RegistryBindingPath
+  & python (Join-Path $PSScriptRoot 'registry_client.py') --repo $repo.Root --scope $resolvedScope --binding $RegistryBindingPath --scope-sha256 $scopeDigest
   if($LASTEXITCODE -ne 0){throw 'BLOCKED: registry scope verification failed; retain scope record for reconciliation, do not write application files'}
 }
 Write-Output "Scope initialized outside repository: $ScopePath"

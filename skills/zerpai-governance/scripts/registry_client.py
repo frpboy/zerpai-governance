@@ -96,7 +96,7 @@ def inspect_scope(root,scope,binding,response):
     # must not escape authorization. Do not silently certify hidden staged content.
     staged=file_paths(root,"diff","--cached","--name-only","-z",base,"--")
     unstaged=file_paths(root,"diff","--name-only","-z")
-    require(not (staged & unstaged),"Divergent index and worktree require reconciliation")
+    require(not (staged & (unstaged | untracked)),"Divergent index and worktree require reconciliation")
     require(staged <= changed,"Staged changes hidden by worktree")
     changed |= untracked
     require(not any(fnmatch.fnmatchcase(p.casefold(),pattern.casefold()) for p in changed for pattern in approved["exclusions"]),"Explicitly excluded changed path")
@@ -105,8 +105,8 @@ def inspect_scope(root,scope,binding,response):
     for p in changed|set(paths):
         path=root/p
         require(not any(q.is_symlink() for q in (path,*path.parents) if q!=root and q.is_relative_to(root)),"Symlink path unsupported")
-    ignored=file_paths(root,"ls-files","--others","--ignored","--exclude-standard","-z","--",*(":(literal)"+p for p in paths))
-    require(not ignored,"Explicit ignored-file scope requires separate filesystem evidence; blocked")
+    ignored=file_paths(root,"ls-files","--others","--ignored","--exclude-standard","-z")
+    require(not ignored,"Ignored-file presence requires separate filesystem evidence; blocked")
     # check-ignore also identifies approved paths which have not been created yet.
     for p in paths:
         require(not git(root,"check-ignore","--",p,allowed=(0,1)),"Explicit ignored-file scope requires separate filesystem evidence; blocked")
@@ -126,17 +126,39 @@ def inspect_scope(root,scope,binding,response):
     return {"status":"LOCAL_SCOPE_CHECK_NOT_AUTHORIZATION","taskId":scope["taskId"],"scopeRevision":binding["revision"],"repository":approved["repository"],"branch":branch,"head":head,"base":base,"worktreeFingerprint":digest.hexdigest(),"policyDigests":policy_hashes,"requiredTests":approved["requiredTests"],"registryIds":approved["registryIds"],"measured":measured,"whitespaceReviewSignals":signals,"mergeAuthorized":False,"testsExecuted":False}
 
 
+def inspect_current(root,scope,binding,fetch=request):
+    before=fetch(binding)
+    result=inspect_scope(root,scope,binding,before)
+    after=fetch(binding)
+    require(before==after,"Registry reservation changed during scope inspection")
+    return result
+
+
+def read_scope(path, expected_digest=None):
+    raw=path.read_bytes()
+    if expected_digest is not None:
+        require(hashlib.sha256(raw).hexdigest()==expected_digest,"Scope record changed after initialization")
+    def unique(pairs):
+        result={}
+        for k,v in pairs:
+            require(k not in result,"Duplicate scope key")
+            result[k]=v
+        return result
+    return json.loads(raw.decode("utf-8-sig"),object_pairs_hook=unique)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo",required=True)
     parser.add_argument("--scope",required=True)
     parser.add_argument("--binding",required=True)
+    parser.add_argument("--scope-sha256")
     args=parser.parse_args()
     try:
         root=Path(gtext(args.repo,"rev-parse","--show-toplevel")).resolve()
-        scope=read_json(outside(root,args.scope))
+        scope=read_scope(outside(root,args.scope),args.scope_sha256)
         binding=read_json(outside(root,args.binding))
-        result=inspect_scope(root,scope,binding,request(binding))
+        result=inspect_current(root,scope,binding)
         print(json.dumps(result))
         return 0
     except Exception as exc:

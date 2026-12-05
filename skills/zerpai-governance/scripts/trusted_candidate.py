@@ -97,8 +97,14 @@ def verify(root,result,policy_digest,registry_digest,registry,bundle,config,enve
     need(canonical_ref["object"]["sha"]==result["base"],"Canonical target moved")
     run=github.get(api+"/actions/runs/"+str(run_id))
     need(run.get("id")==run_id and run.get("workflow_id")==config.get("workflowId") and run.get("path","").split("@",1)[0]==config.get("workflowPath"),"Unapproved workflow identity")
-    need(run.get("status")=="completed" and run.get("conclusion")=="success" and run.get("head_sha") in (result["head"],result["candidate"]),"CI run did not succeed on current revision")
-    need(run.get("event") in ("pull_request","workflow_dispatch"),"Unexpected CI event")
+    need(run.get("status")=="completed" and run.get("conclusion")=="success" and run.get("head_sha")==result["candidate"],"CI run did not succeed on current revision")
+    need(run.get("event")=="pull_request","Unexpected CI event")
+    links=run.get("pull_requests")
+    need(isinstance(links,list) and any(x.get("number")==number and x.get("base",{}).get("sha")==result["base"] and x.get("head",{}).get("sha")==result["head"] for x in links),"CI run not bound to current PR")
+    workflow_path=config.get("workflowPath")
+    need(path_ok(workflow_path) and workflow_path.startswith(".github/workflows/"),"Invalid trusted workflow path")
+    workflow_digest=digest(git(root,"show",result["candidate"]+":"+workflow_path))
+    need(workflow_digest==config.get("workflowDigest") and signed.get("workflowDigest")==workflow_digest,"Trusted workflow definition changed")
     need(run["repository"]["full_name"].casefold()==repo.casefold(),"CI repository mismatch")
     need(iso(run["updated_at"])<=iso(signed["generatedAt"]),"Attestation predates completed CI")
     # Required named tests are independently supplied by the pinned registry plus task.
@@ -129,7 +135,10 @@ def verify(root,result,policy_digest,registry_digest,registry,bundle,config,enve
         user=row.get("user") or {}
         if user.get("type")=="User" and type(user.get("id")) is int and user["id"]!=author and row.get("state") in ("APPROVED","CHANGES_REQUESTED","DISMISSED"):
             latest[user["id"]]=row
-    approved={uid for uid,row in latest.items() if row["state"]=="APPROVED" and row.get("commit_id")==result["head"]}
+    # GitHub head approval is insufficient after a base move. Require the reviewer
+    # to explicitly name the exact base, head and candidate in their authenticated review.
+    marker="ZMIRS-APPROVAL base="+result["base"]+" head="+result["head"]+" candidate="+result["candidate"]+" tree="+result["tree"]
+    approved={uid for uid,row in latest.items() if row["state"]=="APPROVED" and row.get("commit_id") in (result["head"],result["candidate"]) and marker in (row.get("body") or "").splitlines()}
     need(not any(row["state"]=="CHANGES_REQUESTED" for row in latest.values()),"Unresolved changes-requested review")
     functional=approved & ids(config,"functionalReviewers")
     need(functional,"Independent authenticated functional approval missing")

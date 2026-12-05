@@ -56,6 +56,10 @@ class GitFixture(unittest.TestCase):
     def test_evidence_no_overwrite(self):
         p=Path(self.tmp.name)/'evidence.json'; gate.evidence_file(self.root,p,{'pass':True})
         with self.assertRaises(FileExistsError): gate.evidence_file(self.root,p,{})
+    def test_governance_identity(self):
+        self.git('remote','set-url','origin','https://github.com/frpboy/zerpai-governance.git')
+        self.assertEqual(gate.repo_identity(self.root)[1],'frpboy/zerpai-governance')
+
     def test_wrong_remote(self):
         self.git('remote','set-url','origin','https://github.com/other/repo.git')
         with self.assertRaises(gate.Blocked): self.check()

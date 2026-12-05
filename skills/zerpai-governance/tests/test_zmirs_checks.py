@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from zmirs_checks import check_collisions, validate_candidate, InvalidEvidence, path_ok
+from zmirs_checks import check_collisions, validate_candidate, InvalidEvidence, path_ok, whitespace_difference
 
 
 class ShadowChecks(unittest.TestCase):
@@ -84,6 +84,23 @@ class ShadowChecks(unittest.TestCase):
     def test_mode_change(self):
         self.diff = b"diff --git a/a.ts b/a.ts\nold mode 100644\nnew mode 100755\n"
         with self.assertRaisesRegex(InvalidEvidence, "Unsupported"): self.run_check()
+
+    def test_whitespace_lookup_large(self):
+        from unittest.mock import patch
+        import re
+        left=["left "+str(i) for i in range(2000)]
+        right=["right "+str(i) for i in range(2000)]
+        with patch("zmirs_checks.re.sub",wraps=re.sub) as normalize:
+            self.assertFalse(whitespace_difference(left,right))
+            self.assertLessEqual(normalize.call_count,len(left)+len(right))
+        self.assertTrue(whitespace_difference(["ab"],["ab","a b"]))
+        self.assertFalse(whitespace_difference(["ab"],["ab"]))
+
+    def test_budget_blocks_before_whitespace(self):
+        from unittest.mock import patch
+        self.task["budget"]["addedLines"]=0
+        with patch("zmirs_checks.whitespace_difference",side_effect=AssertionError("budget checked too late")):
+            with self.assertRaisesRegex(InvalidEvidence,"Budget"):self.run_check()
 
     def test_paths(self):
         for p in ("../a", "a/../b", "/a", "a\\b", "a/.git/b", "a//b"):

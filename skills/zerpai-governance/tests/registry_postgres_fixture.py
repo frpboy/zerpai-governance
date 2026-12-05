@@ -1,5 +1,7 @@
 """Run explicitly against a disposable PostgreSQL database, never an app DB."""
 import hashlib
+import hmac
+from datetime import datetime, timezone
 import os
 import sys
 import unittest
@@ -16,7 +18,8 @@ class RegistryFixture(unittest.TestCase):
     def setUpClass(cls):
         if os.environ.get("ZMIRS_DISPOSABLE_FIXTURE") != "1":
             raise RuntimeError("Explicit disposable fixture authorization required")
-        cls.registry = Registry(os.environ["ZMIRS_REGISTRY_DSN"],60)
+        cls.key = b"fixture-closure-key-only-32-bytes!"
+        cls.registry = Registry(os.environ["ZMIRS_REGISTRY_DSN"],60,cls.key)
         from urllib.parse import urlsplit
         endpoint = urlsplit(os.environ["ZMIRS_REGISTRY_DSN"])
         if endpoint.hostname not in ("127.0.0.1", "localhost") or endpoint.path != "/zmirs_fixture" or endpoint.username != "zmirs_fixture":
@@ -30,8 +33,8 @@ class RegistryFixture(unittest.TestCase):
     def setUp(self):
         with self.registry.connect() as c:
             c.execute("TRUNCATE zmirs_requests,zmirs_events,zmirs_tasks RESTART IDENTITY")
-        self.dev = Principal("dev","developer")
-        self.review = Principal("review","reviewer")
+        self.dev = Principal("dev","developer","person-dev")
+        self.review = Principal("review","reviewer","person-review")
 
     def scope(self,path):
         sha = "a"*40
@@ -64,7 +67,7 @@ class RegistryFixture(unittest.TestCase):
     def test_self_approval_denied(self):
         p=self.propose("A","a.ts")
         with self.assertRaises(Denied):
-            self.act(Principal("dev","reviewer"),"approve","A",1,"self",evidence=p["scopeDigest"])
+            self.act(Principal("dev","reviewer","person-dev"),"approve","A",1,"self",evidence=p["scopeDigest"])
 
     def test_claim_check_stale_and_expiry(self):
         approved=self.approve("A",self.propose("A","a.ts"))
@@ -79,18 +82,57 @@ class RegistryFixture(unittest.TestCase):
         a=self.approve("A",self.propose("A","a.ts"))
         token=self.act(self.dev,"claim","A",2,"claim",evidence=a["scopeDigest"])["fence"]
         self.approve("B",self.propose("B","b.ts"))
-        expanded=self.act(self.dev,"expand","A",3,"expand",scope=self.scope("b.ts"),fence=token)
+        new=self.scope("a.ts")
+        other=self.scope("b.ts")
+        new["paths"].update(other["paths"]);new["resources"]+=other["resources"];new["budget"]["files"]=2
+        expanded=self.act(self.dev,"expand","A",3,"expand",scope=new,fence=token)
         with self.assertRaises(Denied): self.approve("A",expanded,"expand-approval")
         self.assertEqual(set(self.act(self.dev,"check","A",3,"check",fence=token)["scope"]["paths"]),{"a.ts"})
 
     def test_idempotency(self):
         p=self.propose("A","a.ts")
-        self.assertTrue(self.propose("A","a.ts")["replay"])
+        replay=self.propose("A","a.ts")
+        self.assertTrue(replay["replay"])
+        self.assertIs(replay["authorization"],False)
         with self.assertRaises(Denied): self.propose("A","b.ts")
         self.assertFalse(p["authorization"])
 
+    def test_alias_self_approval_denied(self):
+        p=self.propose("A","a.ts")
+        with self.assertRaises(Denied):
+            self.act(Principal("alias","reviewer","person-dev"),"approve","A",1,"alias",evidence=p["scopeDigest"])
+
+    def test_expansion_cannot_drop_resource(self):
+        a=self.approve("A",self.propose("A","a.ts"))
+        token=self.act(self.dev,"claim","A",2,"claim",evidence=a["scopeDigest"])["fence"]
+        with self.assertRaisesRegex(Denied,"release"):
+            self.act(self.dev,"expand","A",3,"expand",scope=self.scope("b.ts"),fence=token)
+        with self.assertRaises(Denied):self.approve("B",self.propose("B","a.ts"))
+
+    def test_lease_starts_on_claim(self):
+        a=self.approve("A",self.propose("A","a.ts"))
+        with self.registry.connect() as c:
+            self.assertIsNone(c.execute("SELECT lease_until FROM zmirs_tasks WHERE id='A'").fetchone()["lease_until"])
+        self.act(self.dev,"claim","A",2,"claim",evidence=a["scopeDigest"])
+        with self.registry.connect() as c:
+            self.assertGreater(c.execute("SELECT EXTRACT(EPOCH FROM lease_until-clock_timestamp()) AS seconds FROM zmirs_tasks WHERE id='A'").fetchone()["seconds"],50)
+
+    def test_closure_evidence(self):
+        a=self.approve("A",self.propose("A","a.ts"))
+        with self.assertRaises(Denied):
+            self.act(self.review,"close","A",2,"arbitrary",evidence="unverified")
+        with self.assertRaises(Denied):self.approve("B",self.propose("B","a.ts"))
+        payload=dict(taskId="A",revision=2,ownerPersonId="person-dev",scopeDigest=a["scopeDigest"],state="RESERVED",pendingScopeDigest=hashlib.sha256(canonical(None).encode()).hexdigest(),disposition="CANCELLED_PRESERVED",preservationVerified=True,evidenceReference="independent-fixture",generatedAt=datetime.now(timezone.utc).isoformat())
+        def signed(p):
+            return dict(payload=p,hmacSha256=hmac.new(self.key,canonical(p).encode(),hashlib.sha256).hexdigest())
+        with self.assertRaises(Denied):
+            self.act(self.review,"close","A",2,"stale",evidence=signed(dict(payload,revision=1)))
+        with self.assertRaises(Denied):
+            self.act(self.review,"close","A",2,"forged",evidence=dict(payload=payload,hmacSha256="0"*64))
+        self.assertEqual(self.act(self.review,"close","A",2,"verified",evidence=signed(payload))["status"],"CLOSED")
+
     def test_auth(self):
-        config=[dict(id="dev",role="developer",tokenSha256=hashlib.sha256(b"fixture-token").hexdigest())]
+        config=[dict(id="dev",role="developer",personId="person-dev",tokenSha256=hashlib.sha256(b"fixture-token").hexdigest())]
         self.assertEqual(auth(config,"Bearer fixture-token"),self.dev)
         with self.assertRaises(Denied): auth(config,"Bearer wrong")
 
