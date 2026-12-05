@@ -1,4 +1,5 @@
 """ZMIRS shadow checks. Input records are untrusted; never grants write or merge authority."""
+import fnmatch
 import re
 from pathlib import PurePosixPath
 
@@ -61,6 +62,13 @@ def check_collisions(task, others):
     return findings
 
 
+def check_exclusions(changed_paths, exclusions):
+    patterns = unique_strings(exclusions, "exclusions")
+    need(not any(fnmatch.fnmatchcase(p.casefold(), pattern.casefold())
+                 for p in changed_paths for pattern in patterns),
+         "Explicitly excluded changed path")
+
+
 def validate_candidate(root, result, policy_digest, bundle, registry, git):
     """Check structural consistency against the existing exact-candidate guard result.
 
@@ -89,6 +97,7 @@ def validate_candidate(root, result, policy_digest, bundle, registry, git):
     scopes = task["paths"]
     need(isinstance(scopes, dict) and all(path_ok(p) for p in scopes), "Invalid approved paths")
     need(set(result["changedPaths"]) <= set(scopes), "Out-of-scope candidate paths")
+    check_exclusions(result["changedPaths"], task.get("exclusions", []))
     resources = normalized_resources(task.get("resources"))
     prefix = "file/" + result["repository"].casefold() + "/"
     need({prefix + p.casefold() for p in result["changedPaths"]} <= resources, "Changed path omitted from resources")

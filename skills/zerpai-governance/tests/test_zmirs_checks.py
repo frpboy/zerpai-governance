@@ -24,6 +24,20 @@ class ShadowChecks(unittest.TestCase):
     def test_structure_not_authority(self):
         self.assertFalse(self.run_check()["mergeAuthorized"])
 
+    def test_explicit_exclusions(self):
+        for pattern in ("a.ts", "*.TS", "A.TS"):
+            with self.subTest(pattern=pattern):
+                self.task["exclusions"] = [pattern]
+                with self.assertRaisesRegex(InvalidEvidence, "Explicitly excluded"):
+                    self.run_check()
+        self.task["exclusions"] = ["other.ts"]
+        self.assertFalse(self.run_check()["mergeAuthorized"])
+
+    def test_invalid_exclusions(self):
+        self.task["exclusions"] = "a.ts"
+        with self.assertRaisesRegex(InvalidEvidence, "Invalid exclusions"):
+            self.run_check()
+
     def test_scope(self):
         self.task["paths"]["a.ts"]["regions"] = [[3,3]]
         with self.assertRaisesRegex(InvalidEvidence,"Unauthorized hunk"): self.run_check()

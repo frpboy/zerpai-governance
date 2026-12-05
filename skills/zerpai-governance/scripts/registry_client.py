@@ -2,7 +2,6 @@
 Local checks are post-diff/advisory prevention, not a trusted host mediator.
 """
 import argparse
-import fnmatch
 import hashlib
 import json
 import os
@@ -13,7 +12,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
-from zmirs_checks import measure_changes, path_ok, InvalidEvidence
+from zmirs_checks import measure_changes, path_ok, InvalidEvidence, check_exclusions
 from reliability_gate import git, gtext, read_json
 
 POLICIES = {
@@ -101,7 +100,7 @@ def inspect_scope(root,scope,binding,response):
     require(not (indexed & untracked),"Baseline index deletion and untracked recreation require reconciliation")
     require(indexed <= changed,"Staged changes hidden by worktree")
     changed |= untracked
-    require(not any(fnmatch.fnmatchcase(p.casefold(),pattern.casefold()) for p in changed for pattern in approved["exclusions"]),"Explicitly excluded changed path")
+    check_exclusions(changed, approved["exclusions"])
     require(all(path_ok(p) for p in changed|set(paths)),"Unsafe path")
     require(len({p.casefold() for p in changed})==len(changed),"Case-colliding changed paths")
     for p in changed|set(paths):

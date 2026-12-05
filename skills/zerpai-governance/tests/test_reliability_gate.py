@@ -62,6 +62,30 @@ class GitFixture(unittest.TestCase):
         self.policy['suites']['smoke']['argv']=['playwright','test','--list']
         with self.assertRaises(gate.Blocked): self.check()
     def test_suite_runs(self): self.assertEqual(gate.run_suites(self.root,self.policy,self.check()),[{'id':'smoke','exitCode':0}])
+    def test_privileged_suite_environment(self):
+        import os
+        from unittest.mock import patch
+        for key in sorted(gate.PRIVILEGED_ENV):
+            with self.subTest(key=key), patch.dict(os.environ,{key:"fixture-only"}):
+                with self.assertRaisesRegex(gate.Blocked,"Privileged credentials"):
+                    gate.run_suites(self.root,self.policy,self.check())
+        policy=Path(self.tmp.name)/"policy.json"
+        policy.write_text(json.dumps(self.policy),encoding="utf-8")
+        output=Path(self.tmp.name)/"evidence.json"
+        with patch.dict(os.environ,{"ZMIRS_CLOSURE_KEY_HEX":"fixture-only"}):
+            self.assertEqual(gate.main(["candidate","--repo",str(self.root),"--base",self.base,
+                "--head",self.head,"--candidate",self.candidate,"--policy",str(policy),
+                "--run-suites","--evidence",str(output)]),1)
+        self.assertFalse(output.exists())
+
+    def test_suite_filters_zmirs_environment(self):
+        import os
+        from unittest.mock import patch
+        self.policy["suites"]["smoke"]["argv"]=[sys.executable,"-c",
+            "import os; assert not any(k.upper().startswith('ZMIRS_') for k in os.environ)"]
+        with patch.dict(os.environ,{"ZMIRS_FIXTURE_PRIVATE":"fixture-only"}):
+            self.assertEqual(gate.run_suites(self.root,self.policy,self.check())[0]["exitCode"],0)
+
     def test_suite_fails(self):
         self.policy['suites']['smoke']['argv']=[sys.executable,'-c','raise SystemExit(2)']
         with self.assertRaises(gate.Blocked): gate.run_suites(self.root,self.policy,self.check())

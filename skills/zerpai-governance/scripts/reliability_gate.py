@@ -132,7 +132,15 @@ def candidate_check(root, base, head, candidate, policy, approval=None):
         require(type(suite.get("timeoutSeconds")) is int and 0<suite["timeoutSeconds"]<=3600,f"Invalid timeout: {sid}")
     return {"repository":identity,"base":base,"head":head,"candidate":candidate,"tree":actual,"changedPaths":impacted,"reviewPaths":sorted(review),"requiredSuites":sorted(required),"suiteMinimums":{sid:suites[sid].get("playwrightMinimumTests",1) for sid in sorted(required)}}
 
+PRIVILEGED_ENV = frozenset(("ZMIRS_ATTESTATION_KEY_HEX", "ZMIRS_TRUSTED_GITHUB_TOKEN",
+                           "ZMIRS_REGISTRY_TOKEN", "ZMIRS_REGISTRY_DSN", "ZMIRS_CLOSURE_KEY_HEX"))
+
+def require_unprivileged_suite_environment():
+    require(not any(k.upper() in PRIVILEGED_ENV for k in os.environ),
+            "Privileged credentials must not be present during candidate execution")
+
 def run_suites(root, policy, result):
+    require_unprivileged_suite_environment()
     root=Path(root).resolve(); records=[]
     for sid in result["requiredSuites"]:
         clean(root,result["candidate"])
@@ -140,7 +148,8 @@ def run_suites(root, policy, result):
         require(cwd.is_relative_to(root) and cwd.is_dir(),f"Invalid suite directory: {sid}")
         print(f"Running {sid}",flush=True)
         with tempfile.TemporaryDirectory(prefix="zerpai-suite-") as tmp:
-            env=os.environ.copy(); report=Path(tmp)/"playwright.json"
+            require_unprivileged_suite_environment()
+            env={k:v for k,v in os.environ.items() if not k.upper().startswith("ZMIRS_")}; report=Path(tmp)/"playwright.json"
             browser="playwrightMinimumTests" in suite
             if browser:
                 require(env.get("PLAYWRIGHT_BASE_URL"),"Isolated candidate browser target is required")
@@ -222,7 +231,7 @@ def main(argv=None):
         if args.cmd=="candidate":
             trusted=bool(args.trusted_config or args.trusted_attestation or args.trusted_binding)
             require(not trusted or (args.trusted_config and args.trusted_attestation and args.trusted_binding and args.zmirs_bundle and args.zmirs_registry and not args.run_suites),"Trusted evidence requires all external inputs and no candidate suite execution")
-            require(not args.run_suites or not any(os.environ.get(k) for k in ("ZMIRS_ATTESTATION_KEY_HEX","ZMIRS_TRUSTED_GITHUB_TOKEN","ZMIRS_REGISTRY_TOKEN","ZMIRS_REGISTRY_DSN")),"Privileged credentials must not be present during candidate execution")
+            if args.run_suites: require_unprivileged_suite_environment()
             root,_=repo_identity(args.repo)
             policy,policy_digest=read_json_snapshot(external(root,args.policy))
             approval=read_json(external(root,args.approval)) if args.approval else None
