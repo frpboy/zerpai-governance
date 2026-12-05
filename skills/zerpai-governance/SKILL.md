@@ -6,11 +6,11 @@ description: >-
   hooks from this installed skill; never requires governance files in an application.
 metadata:
   author: ZABNIX
-  version: "0.6.0-alpha.2"
+  version: "0.6.0-alpha.3"
   governance-baseline: "1.0.3"
 ---
 
-# ZERPAI Governance 0.6.0-alpha.2
+# ZERPAI Governance 0.6.0-alpha.3
 
 This is an opt-in, standalone governance package. It applies only after the developer invokes it or installs its hooks for an authorized ZERPAI repository. It does not alter ordinary ERP/POS development, CI, deployment, or Git behavior when absent.
 
@@ -22,7 +22,7 @@ For every new governed session, complete PCMP-001 initialization before any appl
 2. For a governed change, initialize the narrowest task scope before the first write with `scripts/initialize-change-scope.ps1`. Scope data is user-local and never enters an application repository. Validate it before completion, commit, push, merge, or deployment with `scripts/validate-change-scope.ps1`.
 3. Read applicable policy from `references/` as historical guidance; application-local policy remains authoritative when it exists, but its absence is not an error for this skill.
 4. Run `scripts/preflight.ps1` then `scripts/quality-gate.ps1` from this installed directory. Use `-ErpRoot`, `-PosRoot`, or `ZERPAI_ERP_DIR` / `ZERPAI_POS_DIR`.
-5. Install hooks only with explicit developer authorization: `scripts/install-hooks.ps1 -RepoRoot <root>`. The installer preserves a pre-existing custom hook path and uses repository-local configuration only.
+5. Hooks are not an agent setup action. Never install, replace, refresh, remove, or configure developer Git hooks yourself. The developer can inspect hook status and separately choose the documented human-operated optional lifecycle; continue normal explicit validation without altering Git configuration.
 
 ## ZMIRS / AIDP-001 (maintainer-only alpha)
 
@@ -33,6 +33,10 @@ For governed implementation sessions, read [AIDP-001](policies/AI_FIRST_DEVELOPM
 For all integration, synchronization and conflict resolution load [MSP-001](policies/MANDATORY_MERGE_SAFETY_POLICY.md), [IVP-001](policies/IVP-001_INDEPENDENT_VERIFICATION_POLICY.md), BPP and applicable ERP-REL before proceeding. Preserve both sides' business behavior and actual developer work. Independent review and authenticated human approval plus executed candidate tests are mandatory; do not use AI consensus or blanket conflict selection.
 
 These are alpha instructions pending final independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [ATCP reference service and scope binding](REGISTRY_GUIDE.md). Registry-bound local scope checks require a live private service and fail closed when unavailable. They do not replace independent candidate verification or a trusted host mediator. See [one implementation ledger](https://github.com/frpboy/zerpai-governance/blob/main/docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
+
+## Cortex integration (maintainer alpha)
+
+The exact Cortex repository is supported for generic identity, PCMP, scope and ATCP validation. ERP/POS application gates retain their separate identities. Cortex observations are untrusted engineering memory, not a second reservation authority. See [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md) for optional read-only context retrieval. Keep the existing developer-selected log, local evidence, independent ATCP reservations and candidate reviews. The unified Cortex gateway supports individual identity and repository membership for ATCP, when explicitly configured. Use the private registry operator and linked memory session workflow in the integration guide. Native IDE host mediation and deployment remain separate prerequisites.
 
 ## Gate semantics
 

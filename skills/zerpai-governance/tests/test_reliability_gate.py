@@ -82,8 +82,8 @@ class GitFixture(unittest.TestCase):
         import os
         from unittest.mock import patch
         self.policy["suites"]["smoke"]["argv"]=[sys.executable,"-c",
-            "import os; assert not any(k.upper().startswith('ZMIRS_') for k in os.environ)"]
-        with patch.dict(os.environ,{"ZMIRS_FIXTURE_PRIVATE":"fixture-only"}):
+            "import os; assert not any(k.upper().startswith(('ZMIRS_', 'CORTEX_')) for k in os.environ)"]
+        with patch.dict(os.environ,{"ZMIRS_FIXTURE_PRIVATE":"fixture-only","CORTEX_FIXTURE_PRIVATE":"fixture-only"}):
             self.assertEqual(gate.run_suites(self.root,self.policy,self.check())[0]["exitCode"],0)
 
     def test_suite_fails(self):
@@ -97,6 +97,15 @@ class GitFixture(unittest.TestCase):
     def test_governance_identity(self):
         self.git('remote','set-url','origin','https://github.com/frpboy/zerpai-governance.git')
         self.assertEqual(gate.repo_identity(self.root)[1],'frpboy/zerpai-governance')
+
+    def test_cortex_repository_identity(self):
+        for remote in ("https://github.com/ZABNIX/ZABNIX-Cortex.git",
+                       "git@github.com:ZABNIX/ZABNIX-Cortex.git",
+                       "ssh://git@github.com/ZABNIX/ZABNIX-Cortex"):
+            self.git("remote","set-url","origin",remote)
+            self.assertEqual(gate.repo_identity(self.root)[1],"ZABNIX/ZABNIX-Cortex")
+        self.git("remote","set-url","origin","https://github.com/ZABNIX/ZABNIX-Cortex-copy.git")
+        with self.assertRaises(gate.Blocked):gate.repo_identity(self.root)
 
     def test_wrong_remote(self):
         self.git('remote','set-url','origin','https://github.com/other/repo.git')

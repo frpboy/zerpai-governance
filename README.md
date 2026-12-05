@@ -1,6 +1,6 @@
 # ZERPAI Governance Skill
 
-The main branch contains the **0.6.0-alpha.2 maintainer testing build** of the standalone, opt-in quality and governance package for ZERPAI ERP/POS work. The last approved stable version remains 0.5.0. Do not update other developers to the alpha before maintainer acceptance. See [the alpha testing guide](skills/zerpai-governance/ALPHA_GUIDE.md). Installing it does not add tracked files, generated artifacts, hooks, or configuration to an application repository. Governance evidence and optional hook executables live in the user-local data directory.
+The main branch contains the **0.6.0-alpha.3 maintainer testing build** of the standalone, opt-in quality and governance package for ZERPAI ERP/POS work. The last approved stable version remains 0.5.0. Do not update other developers to the alpha before maintainer acceptance. See [the alpha testing guide](skills/zerpai-governance/ALPHA_GUIDE.md). Installing it does not add tracked files, generated artifacts, hooks, or configuration to an application repository. Governance evidence and optional hook executables live in the user-local data directory.
 
 ## Reliability upgrade candidate
 
@@ -33,15 +33,15 @@ Pass `-PosRoot` or set `ZERPAI_POS_DIR` when needed. `CrossApp` and `Full` requi
 
 Known limitation: changing a repository's origin URL after installing hooks changes its governance data identity. Restore the original URL before uninstalling, or inspect the saved hook configuration and restore it manually.
 
-Hook installation requires explicit developer approval and uses repository-local Git configuration:
+Optional hook configuration is a separate human-operated action, never part of skill/agent setup. Inspect existing effective, inherited and default hooks first; the installer refuses any pre-existing configuration or custom default hooks and requires explicit developer confirmation.
 
 ```powershell
 .\scripts\hook-status.ps1 -RepoRoot C:\work\zerpai-new
-.\scripts\install-hooks.ps1 -RepoRoot C:\work\zerpai-new
-.\scripts\uninstall-hooks.ps1 -RepoRoot C:\work\zerpai-new
+.\scripts\install-hooks.ps1 -RepoRoot C:\work\zerpai-new -DeveloperConfirmed
+.\scripts\uninstall-hooks.ps1 -RepoRoot C:\work\zerpai-new -DeveloperConfirmed
 ```
 
-An existing custom `core.hooksPath` is reported and preserved unless the developer explicitly selects `-ReplaceExisting`. Uninstall restores the saved setting only when the active path belongs to this skill.
+Existing custom, inherited or default hooks are never overridden. The legacy replace switch now fails closed. Uninstall is human-confirmed, checks exact local/effective ownership, and preserves saved files. Restoring a nonempty legacy setting requires separate explicit confirmation.
 
 ## Update and rollback
 
@@ -50,10 +50,14 @@ npx skills update zerpai-governance
 npx skills list -g
 ```
 
-Before updating, run `hook-status.ps1` for each opted-in repository. Update the skill, then reinstall its hooks to refresh their copied executable. To roll back, reinstall the previous reviewed skill version and run `install-hooks.ps1 -ReplaceExisting`; or run `uninstall-hooks.ps1` to return to the saved repository-local hook configuration.
+Before updating, inspect hook status for each opted-in repository. Skill updates do not change hooks. Existing managed copies and prior hook data require developer reconciliation before any refresh/reinstall; do not override them. For rollback, use a separately preserved reviewed skill installation. The optional uninstaller restores the saved local setting only with explicit confirmation. No agent may change Git configuration.
 
 ## Package layout
 
 - `scripts/` active standalone engine, preflight, evidence, validation, and hook lifecycle.
 - `hooks/` hook templates copied outside application checkouts.
 - `references/` historical 1.0.3 policy and application-side scripts retained separately; they are never executed or imported automatically.
+
+## Cortex unified gateway
+
+See [Cortex integration](skills/zerpai-governance/CORTEX_INTEGRATION.md) for the same-HTTPS-origin, single-authority ATCP and engineering-memory workflow. Installation does not activate the gateway or change existing workspaces.

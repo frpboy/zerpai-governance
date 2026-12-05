@@ -1,5 +1,12 @@
 # Governance changelog
 
+## 0.6.0-alpha.3 (maintainer testing)
+
+- Unified Cortex HTTPS gateway, individual identity, per-repository membership and ATCP reservation validation.
+- Linked memory sessions and explicit sanitized observation outbox with stable retry IDs.
+- Confirmed local append-only developer log preservation, limited to the configured path; strict registry mode still requires an isolated clean worktree and external log.
+- Exact Cortex repository identity and candidate credential isolation. Production approval and native host mediation remain pending.
+
 ## 0.5.0
 
 - Added SMCP-002 history-first investigation and minimum corrective change requirements.

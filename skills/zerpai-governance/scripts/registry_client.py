@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import ssl
 import sys
 import urllib.request
 import uuid
@@ -27,7 +28,7 @@ POLICIES = {
     "ERP-REL-001":"ENGINEERING_RELIABILITY_POLICY.md",
     "LCCP-001":"LEANCTX_COMPATIBILITY_POLICY.md",
 }
-REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)(?:\.git)?$",re.I)
+REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew|zabnix-cortex)|frpboy/zerpai-governance)(?:\.git)?$",re.I)
 
 
 def require(ok,message):
@@ -40,23 +41,33 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise InvalidEvidence("Registry redirect refused")
 
 
-def request(binding,action="check"):
-    require(isinstance(binding,dict) and set(binding)=={"taskId","revision","fence","url"}, "Invalid reservation binding")
-    require(os.environ.get("ZMIRS_REGISTRY_URL") == binding["url"], "Registry endpoint does not match independently configured authority")
-    endpoint = urlsplit(binding["url"])
+def registry_call(body):
+    endpoint_url=os.environ.get("ZMIRS_REGISTRY_URL")
+    require(isinstance(endpoint_url,str),"Registry endpoint required")
+    endpoint=urlsplit(endpoint_url)
     require(endpoint.scheme=="https" and endpoint.hostname and not endpoint.username and not endpoint.password and not endpoint.query and not endpoint.fragment and endpoint.path=="/v1/action","Private HTTPS registry endpoint required")
-    require(type(binding["revision"]) is int and binding["revision"]>0 and isinstance(binding["fence"],str) and bool(re.fullmatch(r"[a-f0-9]{64}",binding["fence"])),"Invalid fencing binding")
     token=os.environ.get("ZMIRS_REGISTRY_TOKEN")
     require(token and "\n" not in token and "\r" not in token,"Registry credential missing")
-    body=dict(action=action,taskId=binding["taskId"],revision=binding["revision"],fence=binding["fence"],requestId=uuid.uuid4().hex)
-    req=urllib.request.Request(binding["url"],data=json.dumps(body).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
+    req=urllib.request.Request(endpoint_url,data=json.dumps(body).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=10) as response:
+        tls=ssl.create_default_context(cafile=os.environ.get("ZMIRS_REGISTRY_CA_FILE"))
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),urllib.request.HTTPSHandler(context=tls)).open(req,timeout=15) as response:
             payload=response.read(2*1024*1024+1)
         require(len(payload)<=2*1024*1024,"Oversized registry response")
         data=json.loads(payload)
+        require(isinstance(data,dict),"Invalid registry response")
+        return data
     except (OSError,ValueError) as exc:
         raise InvalidEvidence("Registry unavailable or reservation denied") from exc
+
+
+def request(binding,action="check"):
+    require(isinstance(binding,dict) and set(binding)=={"taskId","revision","fence","url"}, "Invalid reservation binding")
+    require(os.environ.get("ZMIRS_REGISTRY_URL") == binding["url"], "Registry endpoint does not match independently configured authority")
+    require(action=="check","Use the explicit operator for registry mutations")
+    require(type(binding["revision"]) is int and binding["revision"]>0 and isinstance(binding["fence"],str) and bool(re.fullmatch(r"[a-f0-9]{64}",binding["fence"])),"Invalid fencing binding")
+    body=dict(action=action,taskId=binding["taskId"],revision=binding["revision"],fence=binding["fence"],requestId=uuid.uuid4().hex)
+    data=registry_call(body)
     require(data.get("status")=="CURRENT_RESERVATION" and data.get("taskId")==binding["taskId"] and data.get("revision")==binding["revision"],"Stale registry response")
     return data
 

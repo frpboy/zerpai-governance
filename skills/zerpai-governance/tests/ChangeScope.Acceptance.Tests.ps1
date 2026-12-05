@@ -41,7 +41,7 @@ Set-Content (Join-Path $r 'unauthorized.txt') x;Check 'opted-in hook rejects out
 $r=Fixture 'unrelated';git -C $r remote set-url origin https://example.invalid/other.git;Check 'unrelated repository' {& $init -RepoRoot $r -TaskId x -RequestedOutcome x -AuthorizedFile app.txt -ScopePath (Join-Path $r x.json)} $false
 Check 'governance checks execute' {& powershell -NoProfile -ExecutionPolicy Bypass -File $gate -Mode Baseline -Scope GovernanceOnly} $true
 $r=Fixture 'wrong-identity';Check 'gate rejects incorrect ERP repository identity' {& powershell -NoProfile -ExecutionPolicy Bypass -File $gate -Mode Baseline -Scope ErpOnly -ErpRoot $r} $false
-$r=Fixture 'timeout';git -C $r remote set-url origin https://github.com/ZABNIX/zerpai-new.git;New-Item -ItemType Directory (Join-Path $r 'backend')|Out-Null;Set-Content (Join-Path $r 'backend\package.json') '{"scripts":{"build":"node -e \"setTimeout(()=>{},10000)\"","test":"node -e \"process.exit(0)\""}}';Set-Content (Join-Path $r 'pubspec.yaml') 'name: timeout_fixture';git -C $r add .;git -C $r commit -qm manifests;$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'gate-data';Check 'gate timeout fails' {& powershell -NoProfile -ExecutionPolicy Bypass -File $gate -Mode Baseline -Scope ErpOnly -ErpRoot $r -CommandTimeoutSeconds 1} $false;$run=Get-ChildItem (Join-Path $env:ZERPAI_GOVERNANCE_DATA_DIR 'runs')|Sort-Object LastWriteTime -Descending|Select-Object -First 1;$runRecord=Get-Content -Raw $run.FullName|ConvertFrom-Json;if(-not @($runRecord.checks|Where-Object {$_.id -eq 'ERP-BE-BUILD' -and $_.exitCode -eq 124 -and $_.status -eq 'BLOCKED'})){throw 'Timeout was not recorded'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
+$r=Fixture 'timeout';git -C $r remote set-url origin https://github.com/ZABNIX/zerpai-new.git;New-Item -ItemType Directory (Join-Path $r 'backend')|Out-Null;Set-Content (Join-Path $r 'backend\package.json') '{"scripts":{"build":"node -e \"setTimeout(()=>{},10000)\"","test":"node -e \"process.exit(0)\""}}';Set-Content (Join-Path $r 'pubspec.yaml') 'name: timeout_fixture';git -C $r add .;git -C $r commit -qm manifests;$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'gate-data';Check 'gate timeout fails' {& powershell -NoProfile -ExecutionPolicy Bypass -File $gate -Mode Baseline -Scope ErpOnly -ErpRoot $r -CommandTimeoutSeconds 1} $false;$run=Get-ChildItem (Join-Path $env:ZERPAI_GOVERNANCE_DATA_DIR 'runs')|Sort-Object LastWriteTime -Descending|Select-Object -First 1;$runRecord=Get-Content -Raw $run.FullName|ConvertFrom-Json;if(-not @($runRecord.checks|Where-Object {$_.id -eq 'ERP-BE-BUILD' -and $_.exitCode -eq 124 -and $_.status -eq 'BLOCKED'})){throw 'Timeout was not recorded'};if(-not(Get-Command flutter -ErrorAction SilentlyContinue)){if(@($runRecord.checks|Where-Object {$_.id -in 'ERP-FE-ANALYZE','ERP-FE-TEST' -and $_.status -eq 'PASS'})){throw 'Missing Flutter command falsely passed'}};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
 $r=Fixture 'failed-command';git -C $r remote set-url origin https://github.com/ZABNIX/zerpai-new.git;New-Item -ItemType Directory (Join-Path $r 'backend')|Out-Null;Set-Content (Join-Path $r 'backend\package.json') '{"scripts":{"build":"node -e \"process.exit(7)\"","test":"node -e \"process.exit(0)\" --"}}';git -C $r add .;git -C $r commit -qm manifests;$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'failure-data';Check 'gate preserves failing command result' {& powershell -NoProfile -ExecutionPolicy Bypass -File $gate -Mode Baseline -Scope ErpOnly -ErpRoot $r -CommandTimeoutSeconds 30} $false;$run=Get-ChildItem (Join-Path $env:ZERPAI_GOVERNANCE_DATA_DIR 'runs')|Select-Object -First 1;$runRecord=Get-Content -Raw $run.FullName|ConvertFrom-Json;if(-not @($runRecord.checks|Where-Object {$_.id -eq 'ERP-BE-BUILD' -and $_.exitCode -eq 7 -and $_.status -eq 'FAIL'})){throw 'Failed command exit code was not recorded'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
 if(-not @($runRecord.checks|Where-Object {$_.id -eq 'ERP-BE-JEST' -and $_.exitCode -eq 0 -and $_.status -eq 'PASS'})){throw 'Backend test command did not execute successfully'}
 $r=Fixture 'evidence';git -C $r remote set-url origin https://github.com/ZABNIX/zerpai-new.git;$head=(git -C $r rev-parse HEAD).Trim();$branch=(git -C $r branch --show-current).Trim();$evidence=Join-Path $WorkRoot 'release-evidence.json';$record=@{timestamp=(Get-Date).ToString('o');status='VERIFIED';eligibility='VERIFIED';repositories=@(@{root=$r;headSha=$head;branch=$branch;dirtyCount=0});checks=@('ERP-BE-BUILD','ERP-BE-JEST','ERP-FE-ANALYZE','ERP-FE-TEST'|ForEach-Object {@{id=$_;status='PASS';exitCode=0}})};$record|ConvertTo-Json -Depth 8|Set-Content $evidence;$evidenceValidator=Join-Path $skillRoot 'scripts\validate-release-evidence.ps1';Check 'valid release evidence' {& $evidenceValidator -EvidencePath $evidence -RepoRoot $r} $true
@@ -59,7 +59,7 @@ foreach($bigEndian in @($false,$true)){$utfLog=Join-Path $WorkRoot "utf16-$bigEn
 $first=(& $contextScript -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Json);$second=(& $contextScript -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Json);if($first.contextPath -ne $second.contextPath -or $first.contextStale -or -not $first.logConfirmationRequired){throw 'Shared context discovery failed'}
 $other=Fixture 'context-other';$otherDiscovery=(& $contextScript -Action Discover -RepoRoot $other|Out-String|ConvertFrom-Json);if($otherDiscovery.contextPath -eq $first.contextPath -or $otherDiscovery.logPath){throw 'Workspace context was not isolated'}
 Add-Content (Join-Path $r 'app.txt') changed;git -C $r add app.txt;git -C $r commit -qm changed;$stale=(& $contextScript -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Json);if(-not $stale.contextStale){throw 'Changed HEAD must mark context stale'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
-$lifecycle=Fixture 'hook-lifecycle';$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'hook-data';$install=Join-Path $skillRoot 'scripts\install-hooks.ps1';$uninstall=Join-Path $skillRoot 'scripts\uninstall-hooks.ps1';& $install -RepoRoot $lifecycle;& $install -RepoRoot $lifecycle;Add-Content (Join-Path $lifecycle 'app.txt') test;git -C $lifecycle add app.txt;git -C $lifecycle commit -qm 'test: valid commit';if($LASTEXITCODE){throw 'Installed commit hooks failed'};& $uninstall -RepoRoot $lifecycle;$restored=(git -C $lifecycle config --local --get core.hooksPath);if($restored){throw 'Hook uninstall did not restore unset path'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
+$lifecycle=Fixture 'hook-lifecycle';$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'hook-data';$install=Join-Path $skillRoot 'scripts\install-hooks.ps1';$uninstall=Join-Path $skillRoot 'scripts\uninstall-hooks.ps1';& $install -RepoRoot $lifecycle -DeveloperConfirmed;Check 'managed hook refresh requires separate reconciliation' {& $install -RepoRoot $lifecycle -DeveloperConfirmed} $false;Add-Content (Join-Path $lifecycle 'app.txt') test;git -C $lifecycle add app.txt;git -C $lifecycle commit -qm 'test: valid commit';if($LASTEXITCODE){throw 'Installed commit hooks failed'};& $uninstall -RepoRoot $lifecycle -DeveloperConfirmed;$restored=(git -C $lifecycle config --local --get core.hooksPath);if($restored){throw 'Hook uninstall did not restore unset path'};Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR
 $r=Fixture 'atomic-init';$s=Join-Path $WorkRoot 'atomic-init.json'
 $jobArgs=@($init,$r,$s)
 $runInit={param($script,$repo,$scope) try{& $script -RepoRoot $repo -TaskId 'atomic' -RequestedOutcome 'fixture' -AuthorizedFile 'app.txt' -ScopePath $scope|Out-Null; 'SUCCESS'}catch{'BLOCKED'}}
@@ -84,4 +84,60 @@ try{
  if($record.registryBindingPath -ne (Resolve-Path -LiteralPath $binding).Path){throw 'Registry binding was not resolved to an absolute path'}
  $script:cases+=[pscustomobject]@{case='absolute registry binding path';passed=$true}
 }finally{Pop-Location;Remove-Item Function:python}
+$r=Fixture 'cortex-identity';git -C $r remote set-url origin https://github.com/ZABNIX/ZABNIX-Cortex.git
+$s=Scope $r @('app.txt')
+Check 'Cortex exact scope repository identity' {& $validate -RepoRoot $r -ScopePath $s} $true
+$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'cortex-context-data'
+try{
+ $context=(& (Join-Path $skillRoot 'scripts/project-context.ps1') -Action Discover -RepoRoot $r|Out-String|ConvertFrom-Json)
+ if($context.remote -ne 'https://github.com/ZABNIX/ZABNIX-Cortex.git' -or -not $context.logConfirmationRequired){throw 'Cortex context identity invalid'}
+ $script:cases+=[pscustomobject]@{case='Cortex PCMP discovery';passed=$true}
+}finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
+git -C $r remote set-url origin https://github.com/ZABNIX/ZABNIX-Cortex-copy.git
+Check 'Cortex lookalike denied' {& $init -RepoRoot $r -TaskId fake -RequestedOutcome fake -AuthorizedFile app.txt -ScopePath (Join-Path $WorkRoot 'cortex-lookalike.json')} $false
+$r=Fixture 'confirmed-local-log'
+$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'local-log-data'
+try{
+ $ctx=Join-Path $skillRoot 'scripts/project-context.ps1'
+ $log=Join-Path $r 'log.md';Set-Content -LiteralPath $log 'prior developer history'
+ & $ctx -Action Configure -RepoRoot $r -LogPath $log -DeveloperConfirmed
+ $s=Join-Path $WorkRoot 'confirmed-local-log.json'
+ & $init -RepoRoot $r -TaskId log -RequestedOutcome fixture -AuthorizedFile app.txt -ScopePath $s -AllowConfirmedLogAppend -DeveloperConfirmed|Out-Null
+ & $ctx -Action AppendLog -RepoRoot $r -DeveloperConfirmed -Text 'fixture append'
+ Add-Content (Join-Path $r 'app.txt') 'authorized'
+ Check 'confirmed log preserves original prefix' {& $validate -RepoRoot $r -ScopePath $s} $true
+ git -C $r add log.md
+ Check 'confirmed log staging blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
+ git -C $r reset -q HEAD -- log.md
+ Set-Content -LiteralPath $log 'rewritten'
+ Check 'confirmed log rewrite blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
+ Remove-Item -LiteralPath $log
+ Check 'confirmed log deletion blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
+}finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
+$r=Fixture 'hook-install-safety'
+$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'optional-hook-data'
+$installer=Join-Path $skillRoot 'scripts/install-hooks.ps1'
+$uninstaller=Join-Path $skillRoot 'scripts/uninstall-hooks.ps1'
+try{
+ Check 'hook installation requires developer confirmation' {& $installer -RepoRoot $r} $false
+ git -C $r config --local core.hooksPath 'existing-custom-hooks'
+ Check 'hook installer preserves custom local configuration' {& $installer -RepoRoot $r -DeveloperConfirmed} $false
+ Check 'legacy replace switch cannot override hooks' {& $installer -RepoRoot $r -DeveloperConfirmed -ReplaceExisting} $false
+ if((git -C $r config --local --get core.hooksPath) -ne 'existing-custom-hooks'){throw 'Custom hook path changed'}
+ git -C $r config --local --unset-all core.hooksPath
+ $default=Join-Path $r '.git/hooks/pre-commit';Set-Content -LiteralPath $default 'fixture'
+ Check 'hook installer preserves default hooks' {& $installer -RepoRoot $r -DeveloperConfirmed} $false
+ Remove-Item -LiteralPath $default
+ $priorGlobal=$env:GIT_CONFIG_GLOBAL
+ try{
+  $env:GIT_CONFIG_GLOBAL=Join-Path $WorkRoot 'fixture-global-git-config'
+  git -C $r config --global core.hooksPath 'inherited-custom-hooks'
+  Check 'hook installer preserves inherited hooks' {& $installer -RepoRoot $r -DeveloperConfirmed} $false
+  if((git -C $r config --get core.hooksPath) -ne 'inherited-custom-hooks'){throw 'Inherited hook path changed'}
+ }finally{if($null -eq $priorGlobal){Remove-Item Env:GIT_CONFIG_GLOBAL}else{$env:GIT_CONFIG_GLOBAL=$priorGlobal}}
+ Check 'explicit installation in clean fixture' {& $installer -RepoRoot $r -DeveloperConfirmed} $true
+ Check 'explicit uninstall restores absence' {& $uninstaller -RepoRoot $r -DeveloperConfirmed} $true
+ $remaining=@(git -C $r config --local --get-all core.hooksPath)
+ if($remaining.Count){throw 'Local hooksPath retained unexpectedly'}
+}finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
 $cases|Format-Table -AutoSize;if(@($cases|Where-Object {-not $_.passed}).Count){exit 1};exit 0

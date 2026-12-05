@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 VERSION = "0.6.0-rc1"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
-REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew)|frpboy/zerpai-governance)(?:\.git)?$", re.I)
+REMOTE = re.compile(r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(ZABNIX/(?:zerpai-new|zerpaiposnew|zabnix-cortex)|frpboy/zerpai-governance)(?:\.git)?$", re.I)
 class Blocked(Exception): pass
 
 def require(condition, message):
@@ -66,7 +66,7 @@ def repo_identity(root):
     require(match, "Unauthorized repository origin")
     require(gtext(root,"rev-parse","--is-shallow-repository")=="false", "Full Git history required")
     identity=match.group(1).lower()
-    return root, ("ZABNIX/"+identity.split("/",1)[1] if identity.startswith("zabnix/") else identity)
+    return root, ("ZABNIX/ZABNIX-Cortex" if identity=="zabnix/zabnix-cortex" else "ZABNIX/"+identity.split("/",1)[1] if identity.startswith("zabnix/") else identity)
 
 def clean(root, candidate):
     require(gtext(root,"rev-parse","HEAD")==candidate, "Checkout is not the candidate SHA")
@@ -133,7 +133,7 @@ def candidate_check(root, base, head, candidate, policy, approval=None):
     return {"repository":identity,"base":base,"head":head,"candidate":candidate,"tree":actual,"changedPaths":impacted,"reviewPaths":sorted(review),"requiredSuites":sorted(required),"suiteMinimums":{sid:suites[sid].get("playwrightMinimumTests",1) for sid in sorted(required)}}
 
 PRIVILEGED_ENV = frozenset(("ZMIRS_ATTESTATION_KEY_HEX", "ZMIRS_TRUSTED_GITHUB_TOKEN",
-                           "ZMIRS_REGISTRY_TOKEN", "ZMIRS_REGISTRY_DSN", "ZMIRS_CLOSURE_KEY_HEX"))
+                           "ZMIRS_REGISTRY_TOKEN", "ZMIRS_REGISTRY_DSN", "ZMIRS_CLOSURE_KEY_HEX", "CORTEX_TOKEN"))
 
 def require_unprivileged_suite_environment():
     require(not any(k.upper() in PRIVILEGED_ENV for k in os.environ),
@@ -149,7 +149,7 @@ def run_suites(root, policy, result):
         print(f"Running {sid}",flush=True)
         with tempfile.TemporaryDirectory(prefix="zerpai-suite-") as tmp:
             require_unprivileged_suite_environment()
-            env={k:v for k,v in os.environ.items() if not k.upper().startswith("ZMIRS_")}; report=Path(tmp)/"playwright.json"
+            env={k:v for k,v in os.environ.items() if not k.upper().startswith(("ZMIRS_", "CORTEX_"))}; report=Path(tmp)/"playwright.json"
             browser="playwrightMinimumTests" in suite
             if browser:
                 require(env.get("PLAYWRIGHT_BASE_URL"),"Isolated candidate browser target is required")

@@ -1,4 +1,4 @@
-# ZMIRS v6 — maintainer alpha 2
+# ZMIRS v6 — maintainer alpha 3
 
 Owner-authorized source integration for initial single-maintainer testing. Not production certification, independent approval or permission to bypass existing controls. All application and live infrastructure operations retain existing authorization requirements. No paid resources, live secrets, production database connections, deployment or hooks are created by installation.
 
@@ -11,7 +11,7 @@ npx skills update zerpai-governance
 npx skills list -g
 ```
 
-If not installed, use the existing README install command. Inspect installed SKILL.md and confirm metadata version 0.6.0-alpha.2; do not globally distribute to others yet. Keep the previous reviewed skill available for rollback. Do not reinstall existing hooks unless explicitly authorized. A separate Git clone/worktree is preferable for fixture testing; no application repo needs to be changed.
+If not installed, use the existing README install command. Inspect installed SKILL.md and confirm metadata version 0.6.0-alpha.3; do not globally distribute to others yet. Keep the previous reviewed skill available for rollback. Do not reinstall existing hooks unless explicitly authorized. A separate Git clone/worktree is preferable for fixture testing; no application repo needs to be changed.
 
 Run from a governance checkout:
 ```powershell
@@ -51,3 +51,5 @@ Continue normal developer log selection/confirmation and read-only context/prefl
 ## Acceptance boundary
 
 All passing alpha tests are fixture evidence. Do not enable a live registry, signer or required checks without independently reviewed identities, private service, least privilege and verified exact-candidate workflow. No host-mediated prevention, full historical recovery, domain-owner verified FEAT/REG/INV/COMP catalogue, full semantic analysis, live compatibility or deployment certification is claimed. See the consolidated implementation ledger.
+
+For unified Cortex–ATCP testing, follow [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md). Run the dedicated cross-repository disposable UAT from a separate Cortex checkout. No live service or production authorization is enabled by installing this skill.
