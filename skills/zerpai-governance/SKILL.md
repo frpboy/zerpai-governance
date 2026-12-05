@@ -6,11 +6,11 @@ description: >-
   hooks from this installed skill; never requires governance files in an application.
 metadata:
   author: ZABNIX
-  version: "0.6.0-alpha.2"
+  version: "0.6.0-alpha.3"
   governance-baseline: "1.0.3"
 ---
 
-# ZERPAI Governance 0.6.0-alpha.2
+# ZERPAI Governance 0.6.0-alpha.3
 
 This is an opt-in, standalone governance package. It applies only after the developer invokes it or installs its hooks for an authorized ZERPAI repository. It does not alter ordinary ERP/POS development, CI, deployment, or Git behavior when absent.
 
@@ -34,7 +34,7 @@ For all integration, synchronization and conflict resolution load [MSP-001](poli
 
 These are alpha instructions pending final independent maintainer acceptance. Existing guard semantics and stable version remain unchanged. The optional ZMIRS shadow checks are structural only. See [ATCP reference service and scope binding](REGISTRY_GUIDE.md). Registry-bound local scope checks require a live private service and fail closed when unavailable. They do not replace independent candidate verification or a trusted host mediator. See [one implementation ledger](https://github.com/frpboy/zerpai-governance/blob/main/docs/zmirs/IMPLEMENTATION_LEDGER.md) for evidence and unresolved requirements.
 
-## Cortex integration (preview)
+## Cortex integration (maintainer alpha)
 
 The exact Cortex repository is supported for generic identity, PCMP, scope and ATCP validation. ERP/POS application gates retain their separate identities. Cortex observations are untrusted engineering memory, not a second reservation authority. See [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md) for optional read-only context retrieval. Keep the existing developer-selected log, local evidence, independent ATCP reservations and candidate reviews. The unified Cortex gateway supports individual identity and repository membership for ATCP, when explicitly configured. Use the private registry operator and linked memory session workflow in the integration guide. Native IDE host mediation and deployment remain separate prerequisites.
 

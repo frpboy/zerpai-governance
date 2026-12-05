@@ -95,4 +95,23 @@ try{
 }finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
 git -C $r remote set-url origin https://github.com/ZABNIX/ZABNIX-Cortex-copy.git
 Check 'Cortex lookalike denied' {& $init -RepoRoot $r -TaskId fake -RequestedOutcome fake -AuthorizedFile app.txt -ScopePath (Join-Path $WorkRoot 'cortex-lookalike.json')} $false
+$r=Fixture 'confirmed-local-log'
+$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'local-log-data'
+try{
+ $ctx=Join-Path $skillRoot 'scripts/project-context.ps1'
+ $log=Join-Path $r 'log.md';Set-Content -LiteralPath $log 'prior developer history'
+ & $ctx -Action Configure -RepoRoot $r -LogPath $log -DeveloperConfirmed
+ $s=Join-Path $WorkRoot 'confirmed-local-log.json'
+ & $init -RepoRoot $r -TaskId log -RequestedOutcome fixture -AuthorizedFile app.txt -ScopePath $s -AllowConfirmedLogAppend -DeveloperConfirmed|Out-Null
+ & $ctx -Action AppendLog -RepoRoot $r -DeveloperConfirmed -Text 'fixture append'
+ Add-Content (Join-Path $r 'app.txt') 'authorized'
+ Check 'confirmed log preserves original prefix' {& $validate -RepoRoot $r -ScopePath $s} $true
+ git -C $r add log.md
+ Check 'confirmed log staging blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
+ git -C $r reset -q HEAD -- log.md
+ Set-Content -LiteralPath $log 'rewritten'
+ Check 'confirmed log rewrite blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
+ Remove-Item -LiteralPath $log
+ Check 'confirmed log deletion blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
+}finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
 $cases|Format-Table -AutoSize;if(@($cases|Where-Object {-not $_.passed}).Count){exit 1};exit 0

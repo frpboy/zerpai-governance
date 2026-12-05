@@ -6,7 +6,7 @@ param(
   [Parameter(Mandatory)][string[]]$AuthorizedFile,
   [string[]]$RelevantRegion=@(), [string[]]$RequiredTest=@(), [string[]]$ExplicitExclusion=@(),
   [string[]]$ProtectedPattern=@('(^|/)(\.github/|\.gitlab/|\.env($|\.)|prisma/|migrations?/|node_modules/)'),
-  [string]$ScopePath='', [string]$RegistryBindingPath='', [string[]]$AuthorizedDeletedFile=@()
+  [string]$ScopePath='', [string]$RegistryBindingPath='', [string[]]$AuthorizedDeletedFile=@(), [switch]$AllowConfirmedLogAppend, [switch]$DeveloperConfirmed
 )
 . (Join-Path $PSScriptRoot 'Governance.Common.ps1')
 $ErrorActionPreference='Stop'
@@ -29,10 +29,18 @@ $stagedFiles=@(& git -C $repo.Root diff --cached --name-only)
 $stagedEntries=@{}; foreach($file in $stagedFiles){$stagedEntries[$file]=((& git -C $repo.Root ls-files --stage -- $file) -join "`n")}
 $developerContent=@{}; foreach($file in $developerFiles){$path=Join-Path $repo.Root $file;if(Test-Path -LiteralPath $path){$developerContent[$file]=[Convert]::ToBase64String([IO.File]::ReadAllBytes($path))}}
 foreach($file in $AuthorizedDeletedFile){if($file -cnotin $AuthorizedFile){throw 'BLOCKED: deletion authorization must refer to an authorized file'}}
+$appendOnlyLog=$null
+if($AllowConfirmedLogAppend){
+ if(-not $DeveloperConfirmed -or $RegistryBindingPath){throw 'BLOCKED: confirmed local log append is non-registry only; use external log in registry mode'}
+ $log=Get-ConfiguredRepoLog $repo
+ foreach($pattern in $ExplicitExclusion){if($log.Relative -like $pattern){throw 'BLOCKED: developer log is explicitly excluded'}}
+ if($log.Relative -cin $AuthorizedFile -or $log.Relative -cin $AuthorizedDeletedFile){throw 'BLOCKED: log append must remain separate from application scope'}
+ $appendOnlyLog=[ordered]@{relativePath=$log.Relative;baselineBytes=[Convert]::ToBase64String([IO.File]::ReadAllBytes($log.Path));indexEntry=(Get-LogIndexEntry $repo $log.Relative);developerConfirmed=$true}
+}
 $record=[ordered]@{
  schemaVersion=1; taskId=$TaskId; createdAt=(Get-Date).ToString('o'); repository=[ordered]@{root=$repo.Root;remote=$repo.Remote}; branch=$repo.Branch; startingHead=$repo.Head; requestedOutcome=$RequestedOutcome
  baseline=[ordered]@{status=(GitText @('status','--porcelain=v1'));stagedPatch=(GitText @('diff','--cached','--binary'));unstagedPatch=(GitText @('diff','--binary'));untracked=$untracked;untrackedContent=$untrackedContent;developerFiles=$developerFiles;developerContent=$developerContent;stagedEntries=$stagedEntries}
- registryBindingPath=$RegistryBindingPath; authorizedFiles=$AuthorizedFile; authorizedDeletedFiles=$AuthorizedDeletedFile; relevantRegions=$RelevantRegion; requiredTests=$RequiredTest; explicitExclusions=$ExplicitExclusion; protectedPatterns=$ProtectedPattern; expansions=@()
+ appendOnlyLog=$appendOnlyLog; registryBindingPath=$RegistryBindingPath; authorizedFiles=$AuthorizedFile; authorizedDeletedFiles=$AuthorizedDeletedFile; relevantRegions=$RelevantRegion; requiredTests=$RequiredTest; explicitExclusions=$ExplicitExclusion; protectedPatterns=$ProtectedPattern; expansions=@()
 }
 $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Depth 10))
 $sha=[Security.Cryptography.SHA256]::Create()
