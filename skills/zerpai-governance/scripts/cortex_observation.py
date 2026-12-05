@@ -14,7 +14,7 @@ from pathlib import Path
 from cortex_context import SECRET
 from cortex_session import SessionClient, linked_session
 from registry_client import outside, read_scope
-from reliability_gate import repo_identity, read_json, evidence_file, require, gtext
+from reliability_gate import repo_identity, read_json, require, gtext
 from zmirs_checks import path_ok
 
 KINDS={"CODE_OBSERVATION","BUG_FINDING","REGRESSION_FIX","BUSINESS_RULE","ARCHITECTURE_DECISION","FAILED_APPROACH","DEPENDENCY","OPEN_QUESTION"}
@@ -27,7 +27,16 @@ class ObservationClient(SessionClient):
         return super().call(route,payload)
 
 
-def observation_payload(root,observation,session,request_id=None):
+def private_record(root,path,data):
+    target=Path(path).resolve()
+    require(not target.is_relative_to(root) and target.parent.is_dir(),"Use an existing private directory outside repository")
+    raw=(json.dumps(data,indent=2)+"\n").encode("utf-8")
+    fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,"wb") as stream:
+        stream.write(raw);stream.flush();os.fsync(stream.fileno())
+
+
+def observation_payload(root,observation,session,request_id=None,source_commit=None):
     require(isinstance(observation,dict) and set(observation)=={"kind","title","body","source"},"Use a sanitized observation object, never logs or scope snapshots")
     require(observation["kind"] in KINDS,"Unknown observation kind")
     for key,limit in (("title",160),("body",8000)):
@@ -42,7 +51,8 @@ def observation_payload(root,observation,session,request_id=None):
     symbol=source.get("symbol","")
     require(isinstance(symbol,str) and len(symbol)<=240 and (not symbol or re.fullmatch(r"[\w.$:#<>-]+",symbol)),"Invalid symbol")
     require(isinstance(session,str) and UUID.fullmatch(session),"Invalid linked session")
-    head=gtext(root,"rev-parse","HEAD")
+    head=source_commit or gtext(root,"rev-parse","HEAD")
+    require(isinstance(head,str) and re.fullmatch(r"[a-f0-9]{40}",head),"Invalid source commit")
     blob=gtext(root,"rev-parse",head+":"+path)
     require(gtext(root,"cat-file","-t",blob)=="blob" and re.fullmatch(r"[a-f0-9]{40}",blob),"Expected tracked Git blob")
     return {"session":session,"request_id":request_id or uuid.uuid4().hex,
@@ -59,7 +69,7 @@ def queue(root,receipt,observation,out):
     record={"schemaVersion":1,"taskId":receipt["taskId"],"scopeRevision":receipt["scopeRevision"],
             "repository":identity,"base":receipt["base"],"branch":receipt["branch"],"payload":payload}
     out=Path(out).resolve()
-    evidence_file(root,out,record)
+    private_record(root,out,record)
     return {"status":"QUEUED_NOT_SENT","outbox":str(out),"requestId":payload["request_id"]}
 
 
@@ -73,8 +83,11 @@ def flush(root,scope,binding,record,client,sent):
             re.fullmatch(r"[a-f0-9]{32}",payload["request_id"]),"Invalid queued observation")
     # Validate the immutable source at its original commit, not the current HEAD.
     require(re.fullmatch(r"[a-f0-9]{40}",payload["source_commit"]) and re.fullmatch(r"[a-f0-9]{40}",payload["blob_sha"]),"Invalid source identity")
-    source=payload["source"]
-    require(path_ok(source["path"]) and gtext(root,"rev-parse",payload["source_commit"]+":"+source["path"])==payload["blob_sha"],"Source object unavailable or changed")
+    reconstructed=observation_payload(root,{k:payload[k] for k in ("kind","title","body","source")},
+                                      payload["session"],payload["request_id"],payload["source_commit"])
+    require(reconstructed==payload,"Queued observation or source object changed")
+    require(gtext(root,"merge-base",payload["source_commit"],gtext(root,"rev-parse","HEAD"))==payload["source_commit"],
+            "Source commit is not in current task history")
     linked=linked_session(root,scope,binding,client)
     require(payload["session"]==linked["session"] and record["base"]==linked["base"] and record["branch"]==linked["branch"],"Queued session differs from current linked session")
     sent=Path(sent).resolve()
@@ -83,7 +96,7 @@ def flush(root,scope,binding,record,client,sent):
     require(isinstance(result.get("knowledge"),str) and UUID.fullmatch(result["knowledge"]),"Unexpected delivery response")
     receipt={"status":"OBSERVATION_DELIVERED_NOT_SOURCE_VERIFIED","requestId":payload["request_id"],
              "knowledge":result["knowledge"],"taskId":binding["taskId"],"sourceVerified":False,"canonical":False}
-    evidence_file(root,sent,receipt)
+    private_record(root,sent,receipt)
     return receipt
 
 

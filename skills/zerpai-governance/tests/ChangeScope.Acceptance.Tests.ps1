@@ -114,4 +114,30 @@ try{
  Remove-Item -LiteralPath $log
  Check 'confirmed log deletion blocked' {& $validate -RepoRoot $r -ScopePath $s} $false
 }finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
+$r=Fixture 'hook-install-safety'
+$env:ZERPAI_GOVERNANCE_DATA_DIR=Join-Path $WorkRoot 'optional-hook-data'
+$installer=Join-Path $skillRoot 'scripts/install-hooks.ps1'
+$uninstaller=Join-Path $skillRoot 'scripts/uninstall-hooks.ps1'
+try{
+ Check 'hook installation requires developer confirmation' {& $installer -RepoRoot $r} $false
+ git -C $r config --local core.hooksPath 'existing-custom-hooks'
+ Check 'hook installer preserves custom local configuration' {& $installer -RepoRoot $r -DeveloperConfirmed} $false
+ Check 'legacy replace switch cannot override hooks' {& $installer -RepoRoot $r -DeveloperConfirmed -ReplaceExisting} $false
+ if((git -C $r config --local --get core.hooksPath) -ne 'existing-custom-hooks'){throw 'Custom hook path changed'}
+ git -C $r config --local --unset-all core.hooksPath
+ $default=Join-Path $r '.git/hooks/pre-commit';Set-Content -LiteralPath $default 'fixture'
+ Check 'hook installer preserves default hooks' {& $installer -RepoRoot $r -DeveloperConfirmed} $false
+ Remove-Item -LiteralPath $default
+ $priorGlobal=$env:GIT_CONFIG_GLOBAL
+ try{
+  $env:GIT_CONFIG_GLOBAL=Join-Path $WorkRoot 'fixture-global-git-config'
+  git -C $r config --global core.hooksPath 'inherited-custom-hooks'
+  Check 'hook installer preserves inherited hooks' {& $installer -RepoRoot $r -DeveloperConfirmed} $false
+  if((git -C $r config --get core.hooksPath) -ne 'inherited-custom-hooks'){throw 'Inherited hook path changed'}
+ }finally{if($null -eq $priorGlobal){Remove-Item Env:GIT_CONFIG_GLOBAL}else{$env:GIT_CONFIG_GLOBAL=$priorGlobal}}
+ Check 'explicit installation in clean fixture' {& $installer -RepoRoot $r -DeveloperConfirmed} $true
+ Check 'explicit uninstall restores absence' {& $uninstaller -RepoRoot $r -DeveloperConfirmed} $true
+ $remaining=@(git -C $r config --local --get-all core.hooksPath)
+ if($remaining.Count){throw 'Local hooksPath retained unexpectedly'}
+}finally{Remove-Item Env:ZERPAI_GOVERNANCE_DATA_DIR}
 $cases|Format-Table -AutoSize;if(@($cases|Where-Object {-not $_.passed}).Count){exit 1};exit 0

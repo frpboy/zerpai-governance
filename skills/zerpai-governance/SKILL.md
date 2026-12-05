@@ -22,7 +22,7 @@ For every new governed session, complete PCMP-001 initialization before any appl
 2. For a governed change, initialize the narrowest task scope before the first write with `scripts/initialize-change-scope.ps1`. Scope data is user-local and never enters an application repository. Validate it before completion, commit, push, merge, or deployment with `scripts/validate-change-scope.ps1`.
 3. Read applicable policy from `references/` as historical guidance; application-local policy remains authoritative when it exists, but its absence is not an error for this skill.
 4. Run `scripts/preflight.ps1` then `scripts/quality-gate.ps1` from this installed directory. Use `-ErpRoot`, `-PosRoot`, or `ZERPAI_ERP_DIR` / `ZERPAI_POS_DIR`.
-5. Install hooks only with explicit developer authorization: `scripts/install-hooks.ps1 -RepoRoot <root>`. The installer preserves a pre-existing custom hook path and uses repository-local configuration only.
+5. Hooks are not an agent setup action. Never install, replace, refresh, remove, or configure developer Git hooks yourself. The developer can inspect hook status and separately choose the documented human-operated optional lifecycle; continue normal explicit validation without altering Git configuration.
 
 ## ZMIRS / AIDP-001 (maintainer-only alpha)
 

@@ -78,3 +78,17 @@ function Test-LogBytePrefix([byte[]]$Before,[byte[]]$After) {
   for($i=0;$i -lt $Before.Length;$i++){if($Before[$i] -ne $After[$i]){return $false}}
   return $true
 }
+
+
+function Get-GovernanceHookConfig($Repo) {
+  $effective=@(& git -C $Repo.Root config --get-all core.hooksPath 2>$null)
+  if($LASTEXITCODE -notin 0,1){throw 'BLOCKED: cannot inspect effective Git hooks'}
+  $local=@(& git -C $Repo.Root config --local --get-all core.hooksPath 2>$null)
+  if($LASTEXITCODE -notin 0,1){throw 'BLOCKED: cannot inspect local Git hooks'}
+  $default=((& git -C $Repo.Root rev-parse --git-path hooks)-join '').Trim()
+  if($LASTEXITCODE -ne 0 -or -not $default){throw 'BLOCKED: cannot determine default Git hook path'}
+  if(-not [IO.Path]::IsPathRooted($default)){$default=Join-Path $Repo.Root $default}
+  $default=[IO.Path]::GetFullPath($default)
+  $custom=@(if(Test-Path -LiteralPath $default){Get-ChildItem -LiteralPath $default -Force|Where-Object {$_.PSIsContainer -or $_.Name -notlike '*.sample'}})
+  return [pscustomobject]@{Effective=$effective;Local=$local;DefaultPath=$default;DefaultCustomCount=$custom.Count}
+}

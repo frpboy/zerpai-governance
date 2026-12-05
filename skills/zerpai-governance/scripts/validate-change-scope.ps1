@@ -40,7 +40,7 @@ if($appendProperty -and $appendProperty.Value){
    if($entry.Name -ceq $log.Relative -and $entry.Value -cne $recordedLog.baselineBytes){throw 'log baseline mismatch'}
   }
   $logRelative=$log.Relative
-  $baselineFiles=@($baselineFiles)+@($logRelative)
+  $baselineFiles=@((@($baselineFiles)+@($logRelative))|Sort-Object -Unique)
  }catch{$violations+='confirmed developer log preservation failed'}
 }
 $allowed=@($scope.authorizedFiles)
