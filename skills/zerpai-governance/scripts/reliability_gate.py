@@ -133,7 +133,7 @@ def candidate_check(root, base, head, candidate, policy, approval=None):
     return {"repository":identity,"base":base,"head":head,"candidate":candidate,"tree":actual,"changedPaths":impacted,"reviewPaths":sorted(review),"requiredSuites":sorted(required),"suiteMinimums":{sid:suites[sid].get("playwrightMinimumTests",1) for sid in sorted(required)}}
 
 PRIVILEGED_ENV = frozenset(("ZMIRS_ATTESTATION_KEY_HEX", "ZMIRS_TRUSTED_GITHUB_TOKEN",
-                           "ZMIRS_REGISTRY_TOKEN", "ZMIRS_REGISTRY_DSN", "ZMIRS_CLOSURE_KEY_HEX"))
+                           "ZMIRS_REGISTRY_TOKEN", "ZMIRS_REGISTRY_DSN", "ZMIRS_CLOSURE_KEY_HEX", "CORTEX_TOKEN"))
 
 def require_unprivileged_suite_environment():
     require(not any(k.upper() in PRIVILEGED_ENV for k in os.environ),
@@ -149,7 +149,7 @@ def run_suites(root, policy, result):
         print(f"Running {sid}",flush=True)
         with tempfile.TemporaryDirectory(prefix="zerpai-suite-") as tmp:
             require_unprivileged_suite_environment()
-            env={k:v for k,v in os.environ.items() if not k.upper().startswith("ZMIRS_")}; report=Path(tmp)/"playwright.json"
+            env={k:v for k,v in os.environ.items() if not k.upper().startswith(("ZMIRS_", "CORTEX_"))}; report=Path(tmp)/"playwright.json"
             browser="playwrightMinimumTests" in suite
             if browser:
                 require(env.get("PLAYWRIGHT_BASE_URL"),"Isolated candidate browser target is required")

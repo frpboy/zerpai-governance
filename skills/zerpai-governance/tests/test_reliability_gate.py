@@ -82,8 +82,8 @@ class GitFixture(unittest.TestCase):
         import os
         from unittest.mock import patch
         self.policy["suites"]["smoke"]["argv"]=[sys.executable,"-c",
-            "import os; assert not any(k.upper().startswith('ZMIRS_') for k in os.environ)"]
-        with patch.dict(os.environ,{"ZMIRS_FIXTURE_PRIVATE":"fixture-only"}):
+            "import os; assert not any(k.upper().startswith(('ZMIRS_', 'CORTEX_')) for k in os.environ)"]
+        with patch.dict(os.environ,{"ZMIRS_FIXTURE_PRIVATE":"fixture-only","CORTEX_FIXTURE_PRIVATE":"fixture-only"}):
             self.assertEqual(gate.run_suites(self.root,self.policy,self.check())[0]["exitCode"],0)
 
     def test_suite_fails(self):
