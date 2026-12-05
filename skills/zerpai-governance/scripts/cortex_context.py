@@ -43,6 +43,9 @@ class MemoryClient:
     def call(self,route,payload=None):
         require((route=="/api/v1/repositories" and payload is None) or
                 (route=="/api/v1/context/search" and payload is not None),"Unsupported memory route")
+        return self.send(route,payload)
+
+    def send(self,route,payload=None):
         req=urllib.request.Request(self.base+route,
             data=json.dumps(payload).encode() if payload is not None else None,
             headers={"Authorization":"Bearer "+self.token,"Content-Type":"application/json"},

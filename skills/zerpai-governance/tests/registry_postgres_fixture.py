@@ -67,6 +67,19 @@ class RegistryFixture(unittest.TestCase):
         proposal=self.act(self.dev,"propose","Cortex",0,"cortex-propose",scope=scope)
         self.assertEqual(self.approve("Cortex",proposal)["status"],"RESERVED")
 
+    def test_gateway_repository_membership(self):
+        erp=Principal("dev","developer","person-dev",{"zabnix/zerpai-new":"developer"})
+        wrong=Principal("review","reviewer","person-review",{"zabnix/zabnix-cortex":"reviewer"})
+        reader=Principal("review","developer","person-review",{"zabnix/zerpai-new":"reviewer"})
+        proposal=self.propose("A","a.ts",erp)
+        with self.assertRaises(Denied):self.act(wrong,"approve","A",1,"wrong",evidence=proposal["scopeDigest"])
+        with self.assertRaises(Denied):self.act(wrong,"inspect","A",1,"inspect")
+        approved=self.act(reader,"approve","A",1,"right",evidence=proposal["scopeDigest"])
+        self.assertEqual(approved["status"],"RESERVED")
+        self.assertEqual(self.act(wrong,"snapshot","snapshot",0,"snapshot")["activeTasks"],[])
+        self.assertEqual(len(self.act(erp,"snapshot","snapshot",0,"snapshot")["activeTasks"]),1)
+        with self.assertRaises(Denied):self.propose("B","b.ts",Principal("dev","developer","person-dev",{}))
+
     def test_parallel_incompatible(self):
         p1=self.propose("A","a.ts");p2=self.propose("B","A.ts")
         barrier=Barrier(2)

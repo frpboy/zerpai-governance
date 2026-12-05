@@ -36,7 +36,7 @@ These are alpha instructions pending final independent maintainer acceptance. Ex
 
 ## Cortex integration (preview)
 
-The exact Cortex repository is supported for generic identity, PCMP, scope and ATCP validation. ERP/POS application gates retain their separate identities. Cortex observations are untrusted engineering memory, not a second reservation authority. See [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md) for optional read-only context retrieval. Keep the existing developer-selected log, local evidence, independent ATCP reservations and candidate reviews. No native IDE host mediation or live identity exchange is installed.
+The exact Cortex repository is supported for generic identity, PCMP, scope and ATCP validation. ERP/POS application gates retain their separate identities. Cortex observations are untrusted engineering memory, not a second reservation authority. See [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md) for optional read-only context retrieval. Keep the existing developer-selected log, local evidence, independent ATCP reservations and candidate reviews. The unified Cortex gateway supports individual identity and repository membership for ATCP, when explicitly configured. Use the private registry operator and linked memory session workflow in the integration guide. Native IDE host mediation and deployment remain separate prerequisites.
 
 ## Gate semantics
 

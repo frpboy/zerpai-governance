@@ -8,7 +8,7 @@ import os
 import re
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from wsgiref.simple_server import make_server
@@ -102,6 +102,8 @@ class Principal:
     id: str
     role: str
     person_id: str
+    # None preserves standalone reference behavior; gateway passes exact membership roles.
+    repository_roles: dict | None = None
 
 
 class Registry:
@@ -138,15 +140,30 @@ class Registry:
             conn.execute("SET LOCAL lock_timeout = '5s'")
             conn.execute("SET LOCAL statement_timeout = '15s'")
             conn.execute("SELECT pg_advisory_xact_lock(973224601)")
+            row = conn.execute("SELECT *, lease_until > clock_timestamp() AS live FROM zmirs_tasks WHERE id=%s", (taskid,)).fetchone()
+            if actor.repository_roles is not None:
+                roles=actor.repository_roles
+                require(isinstance(roles,dict) and all(k in REPOSITORIES and v in ("developer","reviewer","ci") for k,v in roles.items()),"Invalid repository membership")
+                if action!="snapshot":
+                    candidate_scope=body.get("scope") if action=="propose" else (row["active_scope"] or row["pending_scope"] if row else None)
+                    require(isinstance(candidate_scope,dict) and isinstance(candidate_scope.get("repository"),str),"Repository membership required")
+                    repo=candidate_scope["repository"].casefold()
+                    require(repo in roles,"Repository membership required")
+                    # Do not expose existing rows/receipts in another repository via a reused task ID.
+                    if row:
+                        stored=row["active_scope"] or row["pending_scope"]
+                        require(stored and stored["repository"].casefold()==repo,"Task repository mismatch")
+                    actor=replace(actor,role=roles[repo])
             prior = conn.execute("SELECT digest,response FROM zmirs_requests WHERE actor=%s AND request_id=%s", (actor.id,key)).fetchone()
             if prior:
                 require(prior["digest"] == digest, "Idempotency key reused")
                 # Historical mutation receipt is not a current authorization.
                 return dict(prior["response"], replay=True, authorization=False)
-            row = conn.execute("SELECT *, lease_until > clock_timestamp() AS live FROM zmirs_tasks WHERE id=%s", (taskid,)).fetchone()
             if action == "snapshot":
                 # No secrets, raw scope contents or fence from other tasks.
                 rows = conn.execute("SELECT id,revision,state,active_scope,lease_until,lease_until > clock_timestamp() AS live FROM zmirs_tasks WHERE active_scope IS NOT NULL AND state NOT IN ('CLOSED','CANCELLED') ORDER BY id").fetchall()
+                if actor.repository_roles is not None:
+                    rows=[x for x in rows if x["active_scope"]["repository"].casefold() in actor.repository_roles]
                 revision = conn.execute("SELECT COALESCE(MAX(id),0) AS rev FROM zmirs_events").fetchone()["rev"]
                 return {"status":"SNAPSHOT_NOT_AUTHORIZATION", "registryRevision":str(revision), "activeTasks":[{"taskId":x["id"],"revision":x["revision"],"state":x["state"] if x["live"] else ("AWAITING_CLAIM" if x["lease_until"] is None else "STALE"),"resources":x["active_scope"]["resources"]} for x in rows]}
             if action == "inspect":
