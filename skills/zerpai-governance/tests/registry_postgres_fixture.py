@@ -44,8 +44,9 @@ class RegistryFixture(unittest.TestCase):
     def setUp(self):
         with self.registry.connect() as c:
             c.execute("TRUNCATE zmirs_requests,zmirs_events,zmirs_tasks RESTART IDENTITY")
-        self.dev = Principal("dev","developer","person-dev")
-        self.review = Principal("review","reviewer","person-review")
+        repos=("zabnix/zerpai-new","zabnix/zabnix-cortex")
+        self.dev = Principal("dev","developer","person-dev",{r:"developer" for r in repos})
+        self.review = Principal("review","reviewer","person-review",{r:"reviewer" for r in repos})
 
     def scope(self,path):
         sha = "a"*40
@@ -57,8 +58,10 @@ class RegistryFixture(unittest.TestCase):
     def propose(self,id,path,dev=None):
         return self.act(dev or self.dev,"propose",id,0,"p"+id,scope=self.scope(path))
 
-    def approve(self,id,proposal,key=None):
-        return self.act(self.review,"approve",id,proposal["revision"],key or "a"+id,evidence=proposal["scopeDigest"])
+    def approve(self,id,proposal,key=None,dev=None,fence=None):
+        args={"evidence":proposal["scopeDigest"]}
+        if fence is not None: args["fence"]=fence
+        return self.act(dev or self.dev,"approve",id,proposal["revision"],key or "a"+id,**args)
 
     def test_cortex_scope_repository(self):
         scope=self.scope("cortex/api.py")
@@ -74,7 +77,8 @@ class RegistryFixture(unittest.TestCase):
         proposal=self.propose("A","a.ts",erp)
         with self.assertRaises(Denied):self.act(wrong,"approve","A",1,"wrong",evidence=proposal["scopeDigest"])
         with self.assertRaises(Denied):self.act(wrong,"inspect","A",1,"inspect")
-        approved=self.act(reader,"approve","A",1,"right",evidence=proposal["scopeDigest"])
+        with self.assertRaises(Denied):self.act(reader,"approve","A",1,"reviewer",evidence=proposal["scopeDigest"])
+        approved=self.act(erp,"approve","A",1,"right",evidence=proposal["scopeDigest"])
         self.assertEqual(approved["status"],"RESERVED")
         self.assertEqual(self.act(wrong,"snapshot","snapshot",0,"snapshot")["activeTasks"],[])
         self.assertEqual(len(self.act(erp,"snapshot","snapshot",0,"snapshot")["activeTasks"]),1)
@@ -95,10 +99,11 @@ class RegistryFixture(unittest.TestCase):
         self.approve("A",self.propose("A","a.ts"))
         self.approve("B",self.propose("B","b.ts"))
 
-    def test_self_approval_denied(self):
+    def test_owner_approval_succeeds(self):
         p=self.propose("A","a.ts")
         with self.assertRaises(Denied):
-            self.act(Principal("dev","reviewer","person-dev"),"approve","A",1,"self",evidence=p["scopeDigest"])
+            self.act(self.dev,"approve","A",1,"wrong-digest",evidence="0"*64)
+        self.assertEqual(self.act(self.dev,"approve","A",1,"self",evidence=p["scopeDigest"])["status"],"RESERVED")
 
     def test_claim_check_stale_and_expiry(self):
         approved=self.approve("A",self.propose("A","a.ts"))
@@ -117,7 +122,7 @@ class RegistryFixture(unittest.TestCase):
         other=self.scope("b.ts")
         new["paths"].update(other["paths"]);new["resources"]+=other["resources"];new["budget"]["files"]=2
         expanded=self.act(self.dev,"expand","A",3,"expand",scope=new,fence=token)
-        with self.assertRaises(Denied): self.approve("A",expanded,"expand-approval")
+        with self.assertRaises(Denied): self.approve("A",expanded,"expand-approval",fence=token)
         self.assertEqual(set(self.act(self.dev,"check","A",3,"check",fence=token)["scope"]["paths"]),{"a.ts"})
 
     def test_idempotency(self):
@@ -131,7 +136,47 @@ class RegistryFixture(unittest.TestCase):
     def test_alias_self_approval_denied(self):
         p=self.propose("A","a.ts")
         with self.assertRaises(Denied):
-            self.act(Principal("alias","reviewer","person-dev"),"approve","A",1,"alias",evidence=p["scopeDigest"])
+            self.act(Principal("alias","developer","person-dev",self.dev.repository_roles),"approve","A",1,"alias",evidence=p["scopeDigest"])
+
+    def test_owner_approved_expansion_requires_fence_and_new_claim(self):
+        approved=self.approve("A",self.propose("A","a.ts"))
+        claim=self.act(self.dev,"claim","A",2,"claim-expansion",evidence=approved["scopeDigest"])
+        scope=self.scope("a.ts"); extra=self.scope("b.ts")
+        scope["paths"].update(extra["paths"]); scope["resources"]+=extra["resources"]; scope["budget"]["files"]=2
+        pending=self.act(self.dev,"expand","A",3,"expand-ok",scope=scope,fence=claim["fence"])
+        with self.assertRaises(Denied): self.approve("A",pending,"no-fence")
+        approved=self.approve("A",pending,"owner-expansion",fence=claim["fence"])
+        with self.assertRaises(Denied): self.act(self.dev,"check","A",3,"old-fence",fence=claim["fence"])
+        new=self.act(self.dev,"claim","A",approved["revision"],"claim-expanded",evidence=approved["scopeDigest"])
+        self.assertEqual(set(self.act(self.dev,"check","A",new["revision"],"expanded-check",fence=new["fence"])["scope"]["paths"]),{"a.ts","b.ts"})
+
+    def test_owner_approval_audit_is_not_independent_review(self):
+        self.approve("A",self.propose("A","a.ts"))
+        with self.registry.connect() as c:
+            event=c.execute("SELECT actor,detail FROM zmirs_events WHERE task_id=%s AND action=%s",("A","approve")).fetchone()
+        self.assertEqual(event["actor"],self.dev.id)
+        self.assertEqual(event["detail"]["approvalAuthority"],"OWNER")
+        self.assertIs(event["detail"]["independentApproval"],False)
+
+    def test_owner_can_reject_pending_expansion_without_losing_reservation(self):
+        approved=self.approve("A",self.propose("A","a.ts"))
+        claim=self.act(self.dev,"claim","A",2,"claim-reject",evidence=approved["scopeDigest"])
+        new=self.scope("a.ts"); extra=self.scope("b.ts")
+        new["paths"].update(extra["paths"]); new["resources"]+=extra["resources"]; new["budget"]["files"]=2
+        pending=self.act(self.dev,"expand","A",3,"expand-reject",scope=new,fence=claim["fence"])
+        with self.assertRaises(Denied): self.act(self.dev,"reject","A",3,"reject-wrong",evidence=pending["scopeDigest"])
+        self.act(self.dev,"reject","A",3,"reject-ok",fence=claim["fence"],evidence=pending["scopeDigest"])
+        current=self.act(self.dev,"check","A",3,"after-reject",fence=claim["fence"])
+        self.assertEqual(set(current["scope"]["paths"]),{"a.ts"})
+
+    def test_owner_close_requires_acceptance_and_no_pending_expansion(self):
+        approved=self.approve("A",self.propose("A","a.ts"))
+        claim=self.act(self.dev,"claim","A",2,"claim-close-test",evidence=approved["scopeDigest"])
+        evidence=dict(scopeDigest=approved["scopeDigest"],disposition="CANCELLED_PRESERVED",ownerAccepted=False,evidenceReference="fixture")
+        with self.assertRaises(Denied): self.act(self.dev,"close","A",3,"close-not-accepted",fence=claim["fence"],evidence=evidence)
+        new=self.scope("a.ts"); self.act(self.dev,"expand","A",3,"pending-close",scope=new,fence=claim["fence"])
+        evidence["ownerAccepted"]=True
+        with self.assertRaises(Denied): self.act(self.dev,"close","A",3,"close-pending",fence=claim["fence"],evidence=evidence)
 
     def test_expansion_cannot_drop_resource(self):
         a=self.approve("A",self.propose("A","a.ts"))
@@ -150,20 +195,19 @@ class RegistryFixture(unittest.TestCase):
 
     def test_closure_evidence(self):
         a=self.approve("A",self.propose("A","a.ts"))
+        claim=self.act(self.dev,"claim","A",2,"claim-close",evidence=a["scopeDigest"])
         with self.assertRaises(Denied):
-            self.act(self.review,"close","A",2,"arbitrary",evidence="unverified")
+            self.act(self.dev,"close","A",3,"arbitrary",fence=claim["fence"],evidence="unverified")
         with self.assertRaises(Denied):self.approve("B",self.propose("B","a.ts"))
-        payload=dict(taskId="A",revision=2,ownerPersonId="person-dev",scopeDigest=a["scopeDigest"],state="RESERVED",pendingScopeDigest=hashlib.sha256(canonical(None).encode()).hexdigest(),disposition="CANCELLED_PRESERVED",preservationVerified=True,evidenceReference="independent-fixture",generatedAt=datetime.now(timezone.utc).isoformat())
-        def signed(p):
-            return dict(payload=p,hmacSha256=hmac.new(self.key,canonical(p).encode(),hashlib.sha256).hexdigest())
+        payload=dict(scopeDigest=a["scopeDigest"],disposition="CANCELLED_PRESERVED",ownerAccepted=True,evidenceReference="fixture")
         with self.assertRaises(Denied):
-            self.act(self.review,"close","A",2,"stale",evidence=signed(dict(payload,revision=1)))
+            self.act(self.dev,"close","A",2,"stale",fence=claim["fence"],evidence=payload)
         with self.assertRaises(Denied):
-            self.act(self.review,"close","A",2,"forged",evidence=dict(payload=payload,hmacSha256="0"*64))
-        self.assertEqual(self.act(self.review,"close","A",2,"verified",evidence=signed(payload))["status"],"CLOSED")
+            self.act(self.review,"close","A",3,"forged",fence=claim["fence"],evidence=payload)
+        self.assertEqual(self.act(self.dev,"close","A",3,"verified",fence=claim["fence"],evidence=payload)["status"],"CLOSED")
 
     def test_auth(self):
-        config=[dict(id="dev",role="developer",personId="person-dev",tokenSha256=hashlib.sha256(b"fixture-token").hexdigest())]
+        config=[dict(id="dev",role="developer",personId="person-dev",tokenSha256=hashlib.sha256(b"fixture-token").hexdigest(),repositoryRoles=self.dev.repository_roles)]
         self.assertEqual(auth(config,"Bearer fixture-token"),self.dev)
         with self.assertRaises(Denied): auth(config,"Bearer wrong")
 

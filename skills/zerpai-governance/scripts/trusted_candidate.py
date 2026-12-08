@@ -55,12 +55,6 @@ class GitHub:
         return json.loads(raw)
 
 
-def ids(config,key):
-    values=config.get(key)
-    need(isinstance(values,list) and values and all(type(x) is int and x>0 for x in values) and len(set(values))==len(values),"Invalid trusted reviewer list: "+key)
-    return set(values)
-
-
 def verify(root,result,policy_digest,registry_digest,registry,bundle,config,envelope,key,github,git,now=None):
     """Return evidence match only; the trusted service must still enforce eligibility.
     HMAC protects attestation integrity only if its key never leaves trusted infrastructure.
@@ -128,27 +122,13 @@ def verify(root,result,policy_digest,registry_digest,registry,bundle,config,enve
     for name in result["requiredSuites"]:
         row=suites[name]
         need(row.get("exitCode")==0 and type(row.get("executed")) is int and row["executed"]>=minimums[name] and all(type(row.get(x)) is int and row[x]==0 for x in ("failed","skipped","flaky")),"Failed or incomplete suite: "+name)
-    # Only reviewed identities from trusted configuration count; AI/bot output is not approval.
-    author=pr["user"]["id"]
-    reviews=github.get(api+"/pulls/"+str(number)+"/reviews?per_page=100")
-    need(isinstance(reviews,list) and len(reviews)<100,"Review pagination requires independent verification")
-    latest={}
-    for row in sorted(reviews,key=lambda v:(v.get("submitted_at") or "",v.get("id") or 0)):
-        user=row.get("user") or {}
-        if user.get("type")=="User" and type(user.get("id")) is int and user["id"]!=author and row.get("state") in ("APPROVED","CHANGES_REQUESTED","DISMISSED"):
-            latest[user["id"]]=row
-    # GitHub head approval is insufficient after a base move. Require the reviewer
-    # to explicitly name the exact base, head and candidate in their authenticated review.
-    marker="ZMIRS-APPROVAL base="+result["base"]+" head="+result["head"]+" candidate="+result["candidate"]+" tree="+result["tree"]
-    approved={uid for uid,row in latest.items() if row["state"]=="APPROVED" and row.get("commit_id") in (result["head"],result["candidate"]) and marker in (row.get("body") or "").splitlines()}
-    need(not any(row["state"]=="CHANGES_REQUESTED" for row in latest.values()),"Unresolved changes-requested review")
-    functional=approved & ids(config,"functionalReviewers")
-    need(functional,"Independent authenticated functional approval missing")
-    if task.get("risk") in ("HIGH","CRITICAL") or result.get("reviewPaths"):
-        technical=approved & ids(config,"technicalReviewers")
-        need(any(a!=b for a in functional for b in technical),"Independent technical approval missing")
-    # Signed approvals must bind to exact candidate; a head-only PR review is insufficient.
-    need(set(signed.get("humanApprovals",[]))<=approved and bool(set(signed.get("humanApprovals",[]))&functional),"Candidate-bound signed functional approval missing")
-    if task.get("risk") in ("HIGH","CRITICAL") or result.get("reviewPaths"):
-        need(any(a!=b for a in set(signed["humanApprovals"])&functional for b in set(signed["humanApprovals"])&technical),"Candidate-bound signed technical approval missing")
+    # Owner acceptance is an authenticated GitHub comment bound to the exact candidate.
+    owner_id=config.get("ownerUserId")
+    need(type(owner_id) is int and owner_id>0,"Invalid trusted owner identity")
+    acceptance=signed.get("ownerAcceptance")
+    need(acceptance=={"userId":owner_id,"accepted":True},"Signed owner acceptance missing")
+    comments=github.get(api+"/issues/"+str(number)+"/comments?per_page=100")
+    need(isinstance(comments,list) and len(comments)<100,"Owner acceptance pagination requires verification")
+    marker="ZMIRS-OWNER-ACCEPT base="+result["base"]+" head="+result["head"]+" candidate="+result["candidate"]+" tree="+result["tree"]
+    need(any((row.get("user") or {}).get("id")==owner_id and (row.get("user") or {}).get("type")=="User" and marker in (row.get("body") or "").splitlines() for row in comments),"Authenticated owner acceptance missing")
     return {"status":"TRUSTED_EVIDENCE_MATCH_NOT_MERGE_AUTHORIZATION","prNumber":number,"runId":run_id,"candidate":result["candidate"],"tree":result["tree"],"namedTests":sorted(required),"mergeAuthorized":False,"releaseAuthorized":False}

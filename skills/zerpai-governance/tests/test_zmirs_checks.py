@@ -11,7 +11,8 @@ class ShadowChecks(unittest.TestCase):
         self.expected = {k: v for k, v in self.result.items() if k != "changedPaths"}
         self.expected.update(taskId="T", scopeRevision="1", reservationToken="token", policyDigest="policy", registryRevision="reg")
         self.task = dict(taskId="T", owner="owner", sessionId="implementation", objective="fix", scopeRevision="1", reservationToken="token", branch="fix/T", repository=self.result["repository"], base="base", materialUnknowns=[], reservationState="ACTIVE", criteria=["C"], criterionOutcomes={"C":"fix verified"}, resources=["file/ZABNIX/zerpai-new/a.ts"], paths={"a.ts": dict(base="base", operations=["MODIFY"], regions=[[2, 2]])}, budget=dict(files=1, addedLines=1, deletedLines=1, hunks=1), registryIds=["REG-001"], requiredTests=["test"])
-        self.bundle = dict(schemaVersion=1, task=self.task, activeTasks=[], context=dict(self.expected, unknowns=[], policies="AIDP-001 ATCP-001 BPP-001 IVP-001 MSP-001 PCMP-001 SMCP-001 SMCP-002 TECP-001 ERP-REL-001".split()), tests={"test":dict(self.expected,status="PASS",skipped=False,flaky=False,outputReference="fixture")}, reviews={r:dict(self.expected,sessionId=r,status="REVIEW_COMPLETE",openFindings=[]) for r in ("independentReview","regressionVerification","integrationReview")})
+        self.bundle = dict(schemaVersion=1, task=self.task, activeTasks=[], context=dict(self.expected, unknowns=[], policies="AIDP-001 ATCP-001 BPP-001 IVP-001 MSP-001 PCMP-001 SMCP-001 SMCP-002 TECP-001 ERP-REL-001".split()), tests={"test":dict(self.expected,status="PASS",skipped=False,flaky=False,outputReference="fixture")})
+        self.bundle["ownerAcceptance"] = dict(self.expected,owner="owner",accepted=True,openFindings=[])
         self.registry = dict(schemaVersion=1, revision="reg", records={"REG-001":dict(status="VERIFIED",requiredTests=["test"])})
         self.diff = b"diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -2 +2 @@\n-old\n+new\n"
 
@@ -22,6 +23,10 @@ class ShadowChecks(unittest.TestCase):
         return validate_candidate(".",self.result,"policy",self.bundle,self.registry,fake_git)
 
     def test_structure_not_authority(self):
+        self.assertFalse(self.run_check()["mergeAuthorized"])
+
+    def test_owner_acceptance_requires_no_separate_reviewers(self):
+        self.bundle["ownerAcceptance"] = dict(self.expected,owner="owner",accepted=True,openFindings=[])
         self.assertFalse(self.run_check()["mergeAuthorized"])
 
     def test_explicit_exclusions(self):
@@ -54,9 +59,9 @@ class ShadowChecks(unittest.TestCase):
         self.bundle["tests"]["test"]["skipped"] = True
         with self.assertRaisesRegex(InvalidEvidence,"named test"): self.run_check()
 
-    def test_self_review(self):
-        self.bundle["reviews"]["independentReview"]["sessionId"] = "implementation"
-        with self.assertRaisesRegex(InvalidEvidence,"nonindependent"): self.run_check()
+    def test_wrong_owner_acceptance(self):
+        self.bundle["ownerAcceptance"]["owner"] = "other"
+        with self.assertRaisesRegex(InvalidEvidence,"owner acceptance"): self.run_check()
 
     def test_overlap(self):
         self.bundle["activeTasks"] = [dict(taskId="T2",state="STALE",resources=["file/zabnix/ZERPAI-new/a.ts"])]

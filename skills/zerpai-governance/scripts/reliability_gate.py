@@ -95,7 +95,7 @@ def candidate_check(root, base, head, candidate, policy, approval=None):
     # Run on a disposable candidate checkout. A conflicted merge is rejected.
     automatic=gtext(root,"merge-tree","--write-tree",base,head).splitlines()[0]
     actual=gtext(root,"rev-parse",candidate+"^{tree}")
-    require(automatic==actual,"Candidate tree differs from automatic merge; independent review and new PR required")
+    require(automatic==actual,"Candidate tree differs from automatic merge; owner reconciliation and new candidate required")
     pr=changed(root,base,candidate)
     overlap=changed(root,common,base)&changed(root,common,head)
     protections=strings(policy.get("protectedPaths"),"protectedPaths",True)

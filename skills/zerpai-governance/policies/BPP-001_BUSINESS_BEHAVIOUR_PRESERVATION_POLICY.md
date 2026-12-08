@@ -2,7 +2,7 @@
 
 Consolidated RC requirements; no business rule or registry certified. One canonical versioned authority with four linked logical registries: FEAT (owner, intended workflows/edge cases, source, dependencies, tests); REG (stable defect ID, reproduction, affected versions, fix, named regression test, integrity and status); INV (approved rule, precise oracle, exceptions, owners, severity, tests); COMP (producer/consumer revisions, API/schema/migrations, supported versions, constraints, fixtures, rollout and owners). Preserve REG-001 through REG-022 and their history from the existing historical registry; do not copy into a competing authoritative file or treat IMPLEMENTED labels as executed evidence.
 
-Record provenance, version, owner, environment, approval, linked IDs and unknowns. Rule lifecycle PROPOSED, DISCOVERED, VERIFIED, COVERAGE_MISSING, CONFLICTING, SUPERSEDED, RETIRED; separate execution NOT_RUN/PASS/FAIL/BLOCKED. Current source may contain a bug; never silently replace approved intent. Alteration or retirement needs explicit authorization, independent review and preserved history/equivalent coverage.
+Record provenance, version, owner, environment, approval, linked IDs and unknowns. Rule lifecycle PROPOSED, DISCOVERED, VERIFIED, COVERAGE_MISSING, CONFLICTING, SUPERSEDED, RETIRED; separate execution NOT_RUN/PASS/FAIL/BLOCKED. Current source may contain a bug; never silently replace approved intent. Alteration or retirement needs explicit owner acceptance and preserved history/equivalent coverage.
 
 ## Proposed invariants (all remain PROPOSED, not accepted business rules)
 

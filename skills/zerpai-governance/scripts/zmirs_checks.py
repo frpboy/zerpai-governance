@@ -72,7 +72,7 @@ def check_exclusions(changed_paths, exclusions):
 def validate_candidate(root, result, policy_digest, bundle, registry, git):
     """Check structural consistency against the existing exact-candidate guard result.
 
-    The caller must independently authenticate all sources, reviews and actual tests.
+    The caller must authenticate all sources, owner acceptance and actual tests.
     Even complete input can only return an advisory structural result.
     """
     need(bundle.get("schemaVersion") == 1 and registry.get("schemaVersion") == 1, "Unknown schema")
@@ -102,7 +102,7 @@ def validate_candidate(root, result, policy_digest, bundle, registry, git):
     prefix = "file/" + result["repository"].casefold() + "/"
     need({prefix + p.casefold() for p in result["changedPaths"]} <= resources, "Changed path omitted from resources")
     findings = check_collisions(task, bundle["activeTasks"])
-    need(not findings, "Unresolved declared resource overlap; independent coordination required")
+    need(not findings, "Unresolved declared resource overlap; owner coordination required")
     measured, whitespace_signals = measure_changes(result["changedPaths"], scopes, result["base"], task["budget"], lambda path: git(root, "diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--unified=0", result["base"], result["candidate"], "--", ":(literal)" + path))
     records = registry["records"]
     need(isinstance(records, dict) and records, "Missing registry records")
@@ -120,12 +120,11 @@ def validate_candidate(root, result, policy_digest, bundle, registry, git):
     for tid in required:
         row = tests[tid]
         need(all(row.get(k) == v for k, v in expected.items()) and row.get("status") == "PASS" and row.get("skipped") is False and row.get("flaky") is False and text(row.get("outputReference")), "Invalid or stale named test: " + tid)
-    sessions = {task["sessionId"]}
-    reviews = bundle["reviews"]
-    for role in ("independentReview", "regressionVerification", "integrationReview"):
-        row = reviews[role]; sid = row.get("sessionId")
-        need(text(sid) and sid not in sessions and all(row.get(k) == v for k, v in expected.items()) and row.get("status") == "REVIEW_COMPLETE" and row.get("openFindings") == [], "Incomplete, stale or nonindependent review: " + role)
-        sessions.add(sid)
+    acceptance = bundle.get("ownerAcceptance")
+    need(isinstance(acceptance, dict) and acceptance.get("owner") == task["owner"] and
+         acceptance.get("accepted") is True and acceptance.get("openFindings") == [] and
+         all(acceptance.get(k) == v for k, v in expected.items()),
+         "Incomplete or stale owner acceptance")
     return {"status": "ADVISORY_STRUCTURE_ONLY_NOT_CERTIFIED", "measured": measured, "whitespaceReviewSignals": whitespace_signals, "namedTests": sorted(required), "authorityVerified": False, "mergeAuthorized": False}
 
 
@@ -162,7 +161,7 @@ def measure_changes(changed_paths, scopes, base, budget, diff_for):
             for k,v in (("addedLines",added),("deletedLines",removed),("hunks",hunks)):
                 need(v<=budget[k],"Budget review required: "+k)
             # Whitespace may be semantic (literals, Python/YAML indentation, multiline text).
-            # Report suspicious hunks for independent review rather than claiming equivalence.
+            # Report suspicious hunks for owner review rather than claiming equivalence.
             if (any(not line.strip() for line in plus + minus) or
                 whitespace_difference(plus,minus)):
                 whitespace_signals.append({"path": path, "baseLine": start})

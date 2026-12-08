@@ -46,10 +46,10 @@ python -B skills/zerpai-governance/scripts/task_workspace.py prepare --repo C:\w
 
 This prepares an isolated task checkout only. Existing refs and the source worktree fingerprint must remain unchanged. It never resets or cleans either checkout; if a later check fails, preserve both and investigate. Use `--protected-path` for authorized relevant ignored paths; private evidence contains path metadata and fingerprints, not raw patches. Keep evidence outside shared or public storage.
 
-Continue normal developer log selection/confirmation and read-only context/preflight. A real governed task needs a current approved reservation, scope, independently verified review and applicable tests. See REGISTRY_GUIDE.md. A solo maintainer may use simulated separate actors only in disposable fixture tests, never as real independent production approvals.
+Continue developer log selection and read-only context/preflight. A real governed task needs a current owner-approved reservation, scope, explicit owner acceptance and applicable tests. See REGISTRY_GUIDE.md. AI review is advisory and no separate human reviewer is required.
 
 ## Acceptance boundary
 
-All passing alpha tests are fixture evidence. Do not enable a live registry, signer or required checks without independently reviewed identities, private service, least privilege and verified exact-candidate workflow. No host-mediated prevention, full historical recovery, domain-owner verified FEAT/REG/INV/COMP catalogue, full semantic analysis, live compatibility or deployment certification is claimed. See the consolidated implementation ledger.
+All passing alpha tests are fixture evidence. Do not enable a live registry or required checks without verified owner identity, private service, least privilege and verified exact-candidate workflow. No host-mediated prevention, full historical recovery, domain-owner verified FEAT/REG/INV/COMP catalogue, full semantic analysis, live compatibility or deployment certification is claimed. See the consolidated implementation ledger.
 
 For unified Cortex–ATCP testing, follow [CORTEX_INTEGRATION.md](CORTEX_INTEGRATION.md). Run the dedicated cross-repository disposable UAT from a separate Cortex checkout. No live service or production authorization is enabled by installing this skill.

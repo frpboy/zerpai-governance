@@ -10,6 +10,23 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 from registry_client import inspect_scope, inspect_current, read_scope, InvalidEvidence
 
 
+class OwnerAuthority(unittest.TestCase):
+    def test_owner_identity_requires_exact_principal_and_person(self):
+        from registry_service import Principal, owner_authorized
+        row = {"owner_id": "owner", "owner_person_id": "person"}
+        self.assertTrue(owner_authorized(Principal("owner", "developer", "person"), row))
+        self.assertFalse(owner_authorized(Principal("alias", "developer", "person"), row))
+        self.assertFalse(owner_authorized(Principal("owner", "developer", "other"), row))
+        self.assertFalse(owner_authorized(Principal("owner", "reviewer", "person"), row))
+
+    def test_authenticated_principal_carries_repository_membership(self):
+        from registry_service import auth, Denied
+        config=[{"id":"owner","role":"developer","personId":"person", "tokenSha256":hashlib.sha256(b"fixture").hexdigest(), "repositoryRoles":{"frpboy/zerpai-governance":"developer"}}]
+        self.assertEqual(auth(config,"Bearer fixture").repository_roles,{"frpboy/zerpai-governance":"developer"})
+        config[0].pop("repositoryRoles")
+        with self.assertRaises(Denied): auth(config,"Bearer fixture")
+
+
 class RealGitScope(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()

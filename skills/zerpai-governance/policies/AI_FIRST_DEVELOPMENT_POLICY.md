@@ -16,7 +16,7 @@ Status: proposed consolidated RC policy; not a stable release or certification. 
 10. Agents must not discard or overwrite another developer's work.
 11. Uncertain business requirements or conflicting implementation intentions must be clarified before proceeding.
 12. Every reproducible critical bug fix must include permanent regression protection.
-13. AI-generated implementations must receive independent verification.
+13. AI-generated implementations must receive reproducible automated verification and explicit owner acceptance; AI review is advisory.
 14. All pull requests must be validated against the latest applicable integrated state.
 15. Agents must not weaken tests or governance rules to obtain passing results.
 16. Direct unauthorized pushes, force pushes and destructive resets are prohibited.
