@@ -114,6 +114,31 @@ class RegistryFixture(unittest.TestCase):
         with self.assertRaises(Denied): self.act(self.dev,"check","A",3,"expired",fence=claimed["fence"])
         with self.assertRaises(Denied): self.approve("B",self.propose("B","a.ts"))
 
+    def test_expired_owner_reconciliation_rotates_fence_and_preserves_scope(self):
+        approved=self.approve('A',self.propose('A','a.ts'))
+        claimed=self.act(self.dev,'claim','A',2,'claim-before-expiry',evidence=approved['scopeDigest'])
+        with self.registry.connect() as c: c.execute("UPDATE zmirs_tasks SET lease_until=clock_timestamp()-interval '1 second' WHERE id='A'")
+        evidence={'scopeDigest':approved['scopeDigest'],'reason':'owner reconciled preserved work'}
+        alias=Principal('alias','developer','person-dev',self.dev.repository_roles)
+        with self.assertRaises(Denied): self.act(alias,'reclaim','A',3,'wrong-owner',fence=claimed['fence'],evidence=evidence)
+        other_person=Principal('dev','developer','different-person',self.dev.repository_roles)
+        with self.assertRaises(Denied): self.act(other_person,'reclaim','A',3,'wrong-person',fence=claimed['fence'],evidence=evidence)
+        with self.assertRaises(Denied): self.act(self.dev,'reclaim','A',3,'wrong-fence',fence='f'*64,evidence=evidence)
+        with self.assertRaises(Denied): self.act(self.dev,'reclaim','A',3,'wrong-scope',fence=claimed['fence'],evidence={'scopeDigest':'0'*64,'reason':'bad'})
+        with self.assertRaises(Denied): self.act(self.dev,'reclaim','A',3,'missing-reason',fence=claimed['fence'],evidence={'scopeDigest':approved['scopeDigest'],'reason':''})
+        recovered=self.act(self.dev,'reclaim','A',3,'recover',fence=claimed['fence'],evidence=evidence)
+        self.assertEqual(recovered['revision'],4)
+        self.assertNotEqual(recovered['fence'],claimed['fence'])
+        with self.assertRaises(Denied): self.act(self.dev,'check','A',4,'old-fence',fence=claimed['fence'])
+        checked=self.act(self.dev,'check','A',4,'new-fence',fence=recovered['fence'])
+        self.assertEqual(set(checked['scope']['paths']),{'a.ts'})
+        replay=self.act(self.dev,'reclaim','A',3,'recover',fence=claimed['fence'],evidence=evidence)
+        self.assertTrue(replay['replay']); self.assertFalse(replay['authorization']); self.assertNotIn('fence',replay)
+        with self.assertRaises(Denied): self.approve('B',self.propose('B','a.ts'))
+        with self.assertRaises(Denied): self.act(self.dev,'reclaim','A',4,'not-expired',fence=recovered['fence'],evidence=evidence)
+        with self.registry.connect() as c:
+            self.assertEqual(c.execute("SELECT count(*) AS n FROM zmirs_events WHERE task_id='A' AND action='reclaim'").fetchone()['n'],1)
+
     def test_expansion_denied_keeps_reservation(self):
         a=self.approve("A",self.propose("A","a.ts"))
         token=self.act(self.dev,"claim","A",2,"claim",evidence=a["scopeDigest"])["fence"]

@@ -220,6 +220,13 @@ class Registry:
                     rev += 1
                     fence = secrets.token_hex(32)
                     conn.execute("UPDATE zmirs_tasks SET revision=%s,fence=%s,lease_until=clock_timestamp()+%s*interval '1 second' WHERE id=%s",(rev,fence,self.lease_seconds,taskid))
+                elif action == "reclaim":
+                    require(owner and state == "RESERVED" and row["lease_until"] is not None and row["live"] is False and has_fence and row["pending_scope"] is None, "Expired owner reservation and previous fence required")
+                    evidence = body.get("evidence")
+                    require(isinstance(evidence,dict) and set(evidence)=={"scopeDigest","reason"} and evidence["scopeDigest"]==hashlib.sha256(canonical(row["active_scope"]).encode()).hexdigest() and nonblank(evidence["reason"]) and len(evidence["reason"])<=500, "Owner reconciliation evidence required")
+                    rev += 1
+                    fence = secrets.token_hex(32)
+                    conn.execute("UPDATE zmirs_tasks SET revision=%s,fence=%s,lease_until=clock_timestamp()+%s*interval '1 second' WHERE id=%s",(rev,fence,self.lease_seconds,taskid))
                 elif action == "heartbeat":
                     require(owner and live and has_fence, "Stale reservation")
                     conn.execute("UPDATE zmirs_tasks SET lease_until=clock_timestamp()+%s*interval '1 second' WHERE id=%s",(self.lease_seconds,taskid))
@@ -240,7 +247,7 @@ class Registry:
                 else:
                     raise Denied("Unsupported operation")
             response = {"status":state,"taskId":taskid,"revision":rev,"authorization":False}
-            if action == "claim":
+            if action in ("claim", "reclaim"):
                 response["fence"] = fence
             if action in ("propose","expand"):
                 response["scopeDigest"] = hashlib.sha256(canonical(body["scope"]).encode()).hexdigest()

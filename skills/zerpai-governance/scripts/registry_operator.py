@@ -12,7 +12,7 @@ from reliability_gate import read_json, evidence_file, repo_identity
 
 def operate(root,body,out,confirm=False,call=registry_call):
     require(isinstance(body,dict) and body.get("action") in
-            ("propose","inspect","snapshot","approve","claim","heartbeat","expand","reject","close"),"Unsupported operation")
+            ("propose","inspect","snapshot","approve","claim","reclaim","heartbeat","expand","reject","close"),"Unsupported operation")
     action=body["action"]
     require(confirm or action in ("inspect","snapshot"),"Explicit operator confirmation required")
     root,_=repo_identity(root)
@@ -21,7 +21,7 @@ def operate(root,body,out,confirm=False,call=registry_call):
             "Use a new private output file outside repository")
     response=call(body)
     require(isinstance(response,dict) and response.get("status")!="BLOCKED","Operation denied")
-    if action=="claim":
+    if action in ("claim","reclaim"):
         require(response.get("status")=="RESERVED" and response.get("taskId")==body.get("taskId")
                 and type(response.get("revision")) is int and isinstance(response.get("fence"),str)
                 and not response.get("replay"),"No current claim fence returned; inspect and reconcile")
